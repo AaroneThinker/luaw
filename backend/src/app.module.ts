@@ -13,7 +13,6 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { CashHandoversModule } from './modules/cash-handovers/cash-handovers.module.js';
 import { CollectionsModule } from './modules/collections/collections.module.js';
 import { CurrenciesModule } from './modules/currencies/currencies.module.js';
-import { DepositsModule } from './modules/deposits/deposits.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
@@ -48,7 +47,6 @@ import { PrismaModule } from './prisma/prisma.module.js';
     SaversModule,
     CurrenciesModule,
     AccountsModule,
-    DepositsModule,
     CollectionsModule,
     CashHandoversModule,
     WithdrawalsModule,

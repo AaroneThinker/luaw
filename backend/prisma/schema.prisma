@@ -33,10 +33,10 @@ enum UserStatus {
   DEACTIVATED
 }
 
+// How cash moves after it is collected (handovers, withdrawal payouts).
+// Savings themselves always come in as cash collected by an Admin.
 enum PaymentMethod {
   CASH
-  MTN_MOMO
-  AIRTEL_MONEY
   BANK
 }
 
@@ -48,7 +48,6 @@ enum AccountStatus {
 
 enum EntryType {
   COLLECTION // cash collected in the field
-  DEPOSIT // remote deposit (mobile money / bank)
   WITHDRAWAL
   REVERSAL
 }
@@ -61,12 +60,6 @@ enum EntryDirection {
 enum EntryStatus {
   PENDING // e.g. collection above the agent's limit, waiting for Super Admin
   APPROVED // counts towards the balance
-  REJECTED
-}
-
-enum RequestStatus {
-  PENDING
-  APPROVED
   REJECTED
 }
 
@@ -106,6 +99,16 @@ enum SyncStatus {
   REJECTED
 }
 
+enum OtpPurpose {
+  PHONE_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum OtpChannel {
+  SMS
+  EMAIL
+}
+
 enum Platform {
   ANDROID
   IOS
@@ -137,13 +140,13 @@ model User {
   saverProfile       SaverProfile?       @relation("SaverUser")
   accounts           Account[]
   refreshTokens      RefreshToken[]
+  otpCodes           OtpCode[]
   devices            Device[]            @relation("DeviceAgent")
   deviceTokens       DeviceToken[]
   notifications      Notification[]
   auditLogs          AuditLog[]
   collectionsMade    Collection[]        @relation("CollectionAgent")
   collectionsAsSaver Collection[]        @relation("CollectionSaver")
-  depositRequests    DepositRequest[]    @relation("DepositSaver")
   withdrawalRequests WithdrawalRequest[] @relation("WithdrawalSaver")
   cashHandovers      CashHandover[]      @relation("HandoverAgent")
   assignmentsAsAgent AgentAssignment[]   @relation("AssignmentAgent")
@@ -173,13 +176,40 @@ model SaverProfile {
   approvedAt            DateTime?
   latitude              Decimal?  @db.Decimal(9, 6)
   longitude             Decimal?  @db.Decimal(9, 6)
+  // Set when an Admin registers the saver in the field. The key is made on
+  // the device, so a registration synced twice after working offline is saved once.
+  idempotencyKey        String?   @unique @db.Char(36)
+  deviceId              String?   @db.Char(36)
+  registeredAt          DateTime? // time on the device when the saver was registered
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
   user              User      @relation("SaverUser", fields: [userId], references: [id])
   preferredCurrency Currency? @relation(fields: [preferredCurrencyCode], references: [code])
+  device            Device?   @relation(fields: [deviceId], references: [id])
 
   @@map("saver_profiles")
+}
+
+// One-time codes for phone verification and forgot-password. Only a hash of
+// the code is stored.
+model OtpCode {
+  id          String     @id @default(uuid()) @db.Char(36)
+  userId      String?    @db.Char(36)
+  purpose     OtpPurpose
+  channel     OtpChannel
+  destination String     @db.VarChar(191) // phone number or email the code was sent to
+  codeHash    String     @db.Char(64) // SHA-256 of the code
+  attempts    Int        @default(0) // wrong guesses; the code stops working after the limit
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime   @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([destination, purpose, createdAt])
+  @@index([userId])
+  @@map("otp_codes")
 }
 
 model RefreshToken {
@@ -211,31 +241,32 @@ model Currency {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  accounts          Account[]
-  receivingAccounts ReceivingAccount[]
-  saverProfiles     SaverProfile[]
-  collectionLimits  CollectionLimit[]
+  accounts         Account[]
+  bankAccounts     BankAccount[]
+  saverProfiles    SaverProfile[]
+  collectionLimits CollectionLimit[]
 
   @@map("currencies")
 }
 
-// The administrator's own accounts that savers send money to.
-model ReceivingAccount {
-  id            String        @id @default(uuid()) @db.Char(36)
-  currencyCode  String        @db.Char(3)
-  channel       PaymentMethod
-  provider      String        @db.VarChar(100) // e.g. MTN Uganda, Stanbic Bank
-  accountName   String        @db.VarChar(150)
-  accountNumber String        @db.VarChar(50)
-  isActive      Boolean       @default(true)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+// The administrator's bank accounts, one or more per currency, where Admins
+// bank the cash they collect. Managed by the Super Admin.
+model BankAccount {
+  id            String   @id @default(uuid()) @db.Char(36)
+  currencyCode  String   @db.Char(3)
+  bankName      String   @db.VarChar(100) // e.g. Stanbic Bank
+  branch        String?  @db.VarChar(100)
+  accountName   String   @db.VarChar(150)
+  accountNumber String   @db.VarChar(50)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  currency        Currency         @relation(fields: [currencyCode], references: [code])
-  depositRequests DepositRequest[]
+  currency      Currency       @relation(fields: [currencyCode], references: [code])
+  cashHandovers CashHandover[]
 
-  @@unique([channel, accountNumber])
-  @@map("receiving_accounts")
+  @@unique([bankName, accountNumber])
+  @@map("bank_accounts")
 }
 
 // One savings wallet per user per currency. No balance column on purpose.
@@ -252,7 +283,6 @@ model Account {
   currency           Currency            @relation(fields: [currencyCode], references: [code])
   entries            LedgerEntry[]
   collections        Collection[]
-  depositRequests    DepositRequest[]
   withdrawalRequests WithdrawalRequest[]
 
   @@unique([ownerId, currencyCode])
@@ -270,9 +300,12 @@ model LedgerEntry {
   receiptNumber String         @unique @db.VarChar(30)
   description   String?        @db.VarChar(255)
   reversesId    String?        @unique @db.Char(36)
+  // Who posted the entry. For a REVERSAL this is whoever asked for it: an
+  // Admin's request stays PENDING until the Super Admin reviews it.
   createdById   String         @db.Char(36)
-  approvedById  String?        @db.Char(36)
-  approvedAt    DateTime?
+  reason        String?        @db.VarChar(255) // why a reversal (or a rejection) was made
+  reviewedById  String?        @db.Char(36) // who approved or rejected a PENDING entry
+  reviewedAt    DateTime?
   occurredAt    DateTime       @default(now())
   createdAt     DateTime       @default(now())
 
@@ -281,7 +314,6 @@ model LedgerEntry {
   reversedBy LedgerEntry? @relation("Reversal")
 
   collection        Collection?
-  depositRequest    DepositRequest?
   withdrawalRequest WithdrawalRequest?
 
   @@index([accountId, status, occurredAt])
@@ -290,21 +322,21 @@ model LedgerEntry {
 
 // ---------- Field collection ----------
 
+// Cash picked up from a saver by an Admin. Cash only in the MVP; card
+// payments on POS terminals are Phase 2.
 model Collection {
-  id             String        @id @default(uuid()) @db.Char(36)
-  idempotencyKey String        @unique @db.Char(36) // generated on the device; makes offline sync safe to retry
-  saverId        String        @db.Char(36)
-  agentId        String        @db.Char(36)
-  accountId      String        @db.Char(36)
-  amount         Decimal       @db.Decimal(18, 2)
-  method         PaymentMethod @default(CASH)
-  reference      String?       @db.VarChar(100)
-  ledgerEntryId  String?       @unique @db.Char(36)
-  deviceId       String?       @db.Char(36)
-  latitude       Decimal?      @db.Decimal(9, 6)
-  longitude      Decimal?      @db.Decimal(9, 6)
+  id             String   @id @default(uuid()) @db.Char(36)
+  idempotencyKey String   @unique @db.Char(36) // generated on the device; makes offline sync safe to retry
+  saverId        String   @db.Char(36)
+  agentId        String   @db.Char(36)
+  accountId      String   @db.Char(36)
+  amount         Decimal  @db.Decimal(18, 2)
+  ledgerEntryId  String?  @unique @db.Char(36)
+  deviceId       String?  @db.Char(36)
+  latitude       Decimal? @db.Decimal(9, 6)
+  longitude      Decimal? @db.Decimal(9, 6)
   collectedAt    DateTime // time on the device when the cash was taken
-  syncedAt       DateTime      @default(now())
+  syncedAt       DateTime @default(now())
 
   saver       User         @relation("CollectionSaver", fields: [saverId], references: [id])
   agent       User         @relation("CollectionAgent", fields: [agentId], references: [id])
@@ -331,22 +363,31 @@ model CollectionLimit {
   @@map("collection_limits")
 }
 
+// Cash an Admin hands over at the office or banks into one of the
+// administrator's bank accounts. Lowers the Admin's cash in hand.
 model CashHandover {
-  id           String         @id @default(uuid()) @db.Char(36)
-  agentId      String         @db.Char(36)
-  currencyCode String         @db.Char(3)
-  amount       Decimal        @db.Decimal(18, 2)
-  method       PaymentMethod // CASH to the office, or BANK deposit
-  reference    String?        @db.VarChar(100)
-  slipPhotoUrl String?        @db.VarChar(500)
-  status       HandoverStatus @default(SUBMITTED)
-  reviewedById String?        @db.Char(36)
-  reviewedAt   DateTime?
-  note         String?        @db.VarChar(255)
-  handedOverAt DateTime
-  createdAt    DateTime       @default(now())
+  id             String         @id @default(uuid()) @db.Char(36)
+  idempotencyKey String         @unique @db.Char(36) // generated on the device, like Collection
+  agentId        String         @db.Char(36)
+  currencyCode   String         @db.Char(3)
+  amount         Decimal        @db.Decimal(18, 2)
+  method         PaymentMethod // CASH to the office, or BANK deposit
+  bankAccountId  String?        @db.Char(36) // required when method is BANK
+  reference      String?        @db.VarChar(100) // deposit slip number
+  slipPhotoUrl   String?        @db.VarChar(500)
+  deviceId       String?        @db.Char(36)
+  latitude       Decimal?       @db.Decimal(9, 6)
+  longitude      Decimal?       @db.Decimal(9, 6)
+  status         HandoverStatus @default(SUBMITTED)
+  reviewedById   String?        @db.Char(36)
+  reviewedAt     DateTime?
+  note           String?        @db.VarChar(255)
+  handedOverAt   DateTime
+  createdAt      DateTime       @default(now())
 
-  agent User @relation("HandoverAgent", fields: [agentId], references: [id])
+  agent       User         @relation("HandoverAgent", fields: [agentId], references: [id])
+  bankAccount BankAccount? @relation(fields: [bankAccountId], references: [id])
+  device      Device?      @relation(fields: [deviceId], references: [id])
 
   @@index([agentId, handedOverAt])
   @@map("cash_handovers")
@@ -391,33 +432,7 @@ model AgentAssignment {
   @@map("agent_assignments")
 }
 
-// ---------- Remote deposits & withdrawals ----------
-
-model DepositRequest {
-  id                 String        @id @default(uuid()) @db.Char(36)
-  saverId            String        @db.Char(36)
-  accountId          String        @db.Char(36)
-  receivingAccountId String?       @db.Char(36)
-  amount             Decimal       @db.Decimal(18, 2)
-  channel            PaymentMethod
-  reference          String        @db.VarChar(100)
-  receiptPhotoUrl    String?       @db.VarChar(500)
-  status             RequestStatus @default(PENDING)
-  reviewedById       String?       @db.Char(36)
-  reviewedAt         DateTime?
-  rejectionReason    String?       @db.VarChar(255)
-  ledgerEntryId      String?       @unique @db.Char(36)
-  createdAt          DateTime      @default(now())
-
-  saver            User              @relation("DepositSaver", fields: [saverId], references: [id])
-  account          Account           @relation(fields: [accountId], references: [id])
-  receivingAccount ReceivingAccount? @relation(fields: [receivingAccountId], references: [id])
-  ledgerEntry      LedgerEntry?      @relation(fields: [ledgerEntryId], references: [id])
-
-  @@unique([channel, reference]) // the same mobile-money reference can't be claimed twice
-  @@index([status, createdAt])
-  @@map("deposit_requests")
-}
+// ---------- Withdrawals ----------
 
 model WithdrawalRequest {
   id              String           @id @default(uuid()) @db.Char(36)
@@ -459,9 +474,11 @@ model Device {
   deactivatedAt  DateTime?
   createdAt      DateTime     @default(now())
 
-  agent       User         @relation("DeviceAgent", fields: [agentId], references: [id])
-  collections Collection[]
-  syncLogs    SyncLog[]
+  agent              User           @relation("DeviceAgent", fields: [agentId], references: [id])
+  collections        Collection[]
+  cashHandovers      CashHandover[]
+  saverRegistrations SaverProfile[]
+  syncLogs           SyncLog[]
 
   @@map("devices")
 }
@@ -499,7 +516,7 @@ model DeviceToken {
 model Notification {
   id        String    @id @default(uuid()) @db.Char(36)
   userId    String    @db.Char(36)
-  type      String    @db.VarChar(50) // collection_recorded, deposit_confirmed, ...
+  type      String    @db.VarChar(50) // collection_recorded, withdrawal_paid, ...
   title     String    @db.VarChar(150)
   body      String    @db.VarChar(500)
   data      Json?
@@ -517,7 +534,7 @@ model Notification {
 model AuditLog {
   id         BigInt   @id @default(autoincrement())
   actorId    String?  @db.Char(36)
-  action     String   @db.VarChar(100) // e.g. auth.login, deposit.approve
+  action     String   @db.VarChar(100) // e.g. auth.login, collection.reverse
   entityType String?  @db.VarChar(50)
   entityId   String?  @db.VarChar(36)
   before     Json?

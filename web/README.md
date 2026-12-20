@@ -2,11 +2,12 @@
 
 One React web app with two portals, chosen by the role of whoever logs in:
 
-- **Admin portal** for Super Admins and Admins: savers, approvals, deposits,
+- **Admin portal** for Super Admins and Admins: savers, approvals,
   collections, withdrawals, cash reconciliation, devices, reports and so on.
 - **Saver portal** for savers who want to check their savings from a browser:
   balances per currency, transaction history, statement downloads,
-  notifications, and (later) deposit notices and withdrawal requests.
+  notifications, and (later) withdrawal requests. Savers never pay in
+  through the portal: all savings are cash collected by Admins.
 
 Not built yet; the folders below are the agreed layout.
 
@@ -46,20 +47,18 @@ src/
     │   ├── transactions/     # history per account
     │   ├── statements/       # monthly PDF statements
     │   ├── notifications/    # inbox
-    │   ├── deposit-notice/   # later
     │   ├── withdraw-request/ # later
     │   └── profile/
     └── admin/            # the admin portal (/admin)
         ├── dashboard/
         ├── savers/           # register, list, profile, accounts
         ├── approvals/        # pending self-registrations
-        ├── deposits/         # verify / approve / reject deposit notices
         ├── collections/      # field collections, map
         ├── withdrawals/
         ├── cash-reconciliation/  # cash in hand and daily summaries per Admin
         ├── assignments/      # savers, areas and routes per Admin
         ├── devices/          # phones and POS terminals (Super Admin)
-        ├── currencies/       # currencies and receiving accounts (Super Admin)
+        ├── currencies/       # currencies and bank accounts (Super Admin)
         ├── reports/
         ├── users/            # Admin accounts and roles (Super Admin)
         └── audit-log/
@@ -76,6 +75,6 @@ All of these read only the signed-in saver's own data (see `docs/api.md`):
 | Transactions | `GET /accounts/me/:accountId/transactions` | built |
 | Notifications | `GET /notifications/me`, `POST /notifications/me/:id/read` | built |
 | Statements | `GET /statements/me/...` | next |
-| Deposit notice / withdrawal | `POST /deposits`, `POST /withdrawals` | next |
+| Withdrawal request (later; mobile app first) | `POST /withdrawals` | next |
 
 The API runs at `http://localhost:3000/api/v1` (see `../backend`).

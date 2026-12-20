@@ -3,7 +3,8 @@
 One role-based Flutter app for Android and iOS:
 
 - **Savers** see their own balances, history, statements and notifications, and
-  send deposit notices and withdrawal requests.
+  send withdrawal requests. They never pay in through the app: all savings are
+  cash collected by Admins.
 - **Admins / Field Agents** collect cash in the field, register savers, print
   receipts and work offline. This side must also run on **Android smart POS
   terminals** (brand not chosen yet).
@@ -25,7 +26,7 @@ lib/
 │   └── utils/        # money formatting (amounts are strings from the API)
 ├── features/
 │   ├── auth/         # login, register (self-registration), OTP
-│   ├── saver/        # dashboard, deposit notice, withdraw request,
+│   ├── saver/        # dashboard, withdraw request,
 │   │                 # transactions, statements, notifications, profile
 │   └── agent/        # today's list, search / scan, register saver,
 │                     # record collection, receipt, sync queue,

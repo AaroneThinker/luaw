@@ -1,8 +1,7 @@
 # LUAW
 
 Group savings system that records all the saving details for each saver.
-Super Admins and field Admins collect savings (in cash in the field, or by
-mobile money and bank), every change goes into a ledger, and savers see their
+Super Admins and field Admins collect savings in cash in the field, every change goes into a ledger, and savers see their
 balances and get notified on their phones.
 
 | Folder | What | Status |

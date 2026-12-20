@@ -44,5 +44,5 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 ## Next
 
 Monthly PDF statements for savers, savers (registration, approval, OTP), collections and the offline `/sync`
-endpoint, deposits, withdrawals, cash handovers, devices, notifications,
+endpoint, withdrawals, cash handovers, devices, notifications,
 reports.

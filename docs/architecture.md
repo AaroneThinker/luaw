@@ -11,14 +11,14 @@
                      ▼                             ▼  offline queue → /sync
             ┌──────────────────────────────────────────────┐
             │  backend: NestJS REST API  (/api/v1)         │
-            │  auth · savers · accounts · ledger · deposits│
+            │  auth · savers · accounts · ledger           │
             │  collections · withdrawals · cash handovers  │
             │  devices · assignments · sync · reports      │
             └───┬──────────────┬──────────────┬────────────┘
                 │              │              │ BullMQ jobs
                 ▼              ▼              ▼
            MySQL 8        Redis         FCM (push) · Africa's Talking (SMS)
-        (source of truth)              Phase 2: MTN MoMo / Airtel Money APIs
+        (source of truth)              Phase 2: card payments on POS terminals
 ```
 
 ## Repository layout
@@ -32,7 +32,7 @@ luaw/
 └── docker-compose.yml  MySQL 8 + Redis for local development
 ```
 
-Each app is organised **by feature**: deposits live in `deposits/` in the
+Each app is organised **by feature**: withdrawals live in `withdrawals/` in the
 backend, the web app and the mobile app.
 
 ## Who uses what

@@ -44,7 +44,7 @@ src/
     ├── audit-logs/     # AuditLogsService.record()                              ✔
     ├── notifications/  # own inbox (/notifications/me); push and SMS next        ✔
     ├── health/                                                                  ✔
-    ├── users/  savers/  deposits/  collections/  cash-handovers/
+    ├── users/  savers/  collections/  cash-handovers/
     └── withdrawals/  devices/  assignments/  sync/  reports/                   (empty, next)
 ```
 

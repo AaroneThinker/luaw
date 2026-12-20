@@ -6,10 +6,10 @@ mobile app can create records offline.
 
 | Area | Tables |
 | --- | --- |
-| People & access | `users` (role: SUPER_ADMIN, ADMIN, SAVER), `saver_profiles`, `refresh_tokens` |
-| Money | `currencies`, `receiving_accounts`, `accounts` (one per user per currency), `ledger_entries` |
+| People & access | `users` (role: SUPER_ADMIN, ADMIN, SAVER), `saver_profiles`, `refresh_tokens`, `otp_codes` |
+| Money | `currencies`, `bank_accounts` (where Admins bank collected cash), `accounts` (one per user per currency), `ledger_entries` |
 | Field work | `collections`, `collection_limits`, `cash_handovers`, `agent_daily_summaries`, `agent_assignments` |
-| Requests | `deposit_requests`, `withdrawal_requests` |
+| Requests | `withdrawal_requests` |
 | Devices & messages | `devices`, `sync_logs`, `device_tokens`, `notifications` |
 | Control | `audit_logs`, `settings` |
 
@@ -19,21 +19,40 @@ mobile app can create records offline.
 
 | Column | Meaning |
 | --- | --- |
-| `type` | COLLECTION, DEPOSIT, WITHDRAWAL or REVERSAL |
+| `type` | COLLECTION, WITHDRAWAL or REVERSAL |
 | `direction` | CREDIT adds, DEBIT subtracts |
 | `amount` | DECIMAL(18,2), always positive |
 | `status` | PENDING (e.g. above the agent's limit), APPROVED, REJECTED |
 | `receiptNumber` | unique, printed on receipts, e.g. `RC-20261220-7F3K9Q` |
 | `reversesId` | set on a REVERSAL entry; points at the entry it cancels |
+| `createdById` | who posted it; for a REVERSAL, who asked for it |
+| `reason` | why a reversal or rejection was made |
+| `reviewedById`, `reviewedAt` | who approved or rejected a PENDING entry, and when |
 
 ```
 balance(account) = SUM(amount WHERE direction = CREDIT AND status = APPROVED)
                  - SUM(amount WHERE direction = DEBIT  AND status = APPROVED)
 ```
 
-`collections`, `deposit_requests` and `withdrawal_requests` keep the business
-details (GPS, device, references, photos, who approved) and link to the
-ledger entry they created.
+`collections` and `withdrawal_requests` keep the business details (GPS,
+device, references, who approved) and link to the ledger entry they created.
+
+Savings only come in as cash collected by an Admin (`collections`). Savers
+never pay in remotely, so there are no deposit requests. Card payments on POS
+terminals are Phase 2.
+
+## Field work offline
+
+Records an Admin can create without a network carry an `idempotencyKey`
+made on the device: `collections`, `cash_handovers`, and field registrations
+in `saver_profiles` (with `deviceId` and `registeredAt`, the time on the
+device). Syncing the same record twice saves it once.
+
+## Cash in hand
+
+An Admin's cash in hand per currency = their collections - their
+`cash_handovers` (cash to the office, or banked into one of the
+`bank_accounts` with a deposit-slip reference). It is computed, not stored.
 
 ## Not decided yet
 
