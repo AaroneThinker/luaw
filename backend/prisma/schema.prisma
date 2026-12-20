@@ -1,0 +1,545 @@
+// LUAW savings management system - database schema (MySQL 8, InnoDB, utf8mb4).
+//
+// Rules this schema enforces:
+// - Every money column is DECIMAL(18,2). Never FLOAT.
+// - Balances are never stored. A balance is the sum of APPROVED ledger
+//   entries (LedgerEntry) for an account. Corrections are new REVERSAL
+//   entries; ledger rows are never deleted.
+// - Ids are UUIDs so the mobile app can create records offline and sync
+//   them later without clashes.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ---------- Enums ----------
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  SAVER
+}
+
+enum UserStatus {
+  PENDING // self-registered, awaiting approval
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum PaymentMethod {
+  CASH
+  MTN_MOMO
+  AIRTEL_MONEY
+  BANK
+}
+
+enum AccountStatus {
+  ACTIVE
+  FROZEN
+  CLOSED
+}
+
+enum EntryType {
+  COLLECTION // cash collected in the field
+  DEPOSIT // remote deposit (mobile money / bank)
+  WITHDRAWAL
+  REVERSAL
+}
+
+enum EntryDirection {
+  CREDIT
+  DEBIT
+}
+
+enum EntryStatus {
+  PENDING // e.g. collection above the agent's limit, waiting for Super Admin
+  APPROVED // counts towards the balance
+  REJECTED
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  PAID
+  REJECTED
+}
+
+enum HandoverStatus {
+  SUBMITTED
+  CONFIRMED
+  FLAGGED
+}
+
+enum ReconciliationStatus {
+  OPEN
+  SUBMITTED
+  RECONCILED
+  FLAGGED
+}
+
+enum DeviceType {
+  PHONE
+  POS_TERMINAL
+}
+
+enum DeviceStatus {
+  ACTIVE
+  DEACTIVATED
+}
+
+enum SyncStatus {
+  ACCEPTED
+  DUPLICATE
+  REJECTED
+}
+
+enum Platform {
+  ANDROID
+  IOS
+  WEB
+}
+
+// ---------- People & access ----------
+
+model User {
+  id                  String     @id @default(uuid()) @db.Char(36)
+  role                Role
+  status              UserStatus @default(ACTIVE)
+  fullName            String     @db.VarChar(150)
+  username            String     @unique @db.VarChar(50)
+  email               String?    @unique @db.VarChar(191)
+  phone               String     @unique @db.VarChar(20)
+  phoneVerifiedAt     DateTime?
+  passwordHash        String     @db.VarChar(255)
+  pinHash             String?    @db.VarChar(255)
+  failedLoginAttempts Int        @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdById         String?    @db.Char(36)
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  createdBy          User?               @relation("UserCreatedBy", fields: [createdById], references: [id])
+  created            User[]              @relation("UserCreatedBy")
+  saverProfile       SaverProfile?       @relation("SaverUser")
+  accounts           Account[]
+  refreshTokens      RefreshToken[]
+  devices            Device[]            @relation("DeviceAgent")
+  deviceTokens       DeviceToken[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  collectionsMade    Collection[]        @relation("CollectionAgent")
+  collectionsAsSaver Collection[]        @relation("CollectionSaver")
+  depositRequests    DepositRequest[]    @relation("DepositSaver")
+  withdrawalRequests WithdrawalRequest[] @relation("WithdrawalSaver")
+  cashHandovers      CashHandover[]      @relation("HandoverAgent")
+  assignmentsAsAgent AgentAssignment[]   @relation("AssignmentAgent")
+  assignmentsAsSaver AgentAssignment[]   @relation("AssignmentSaver")
+  dailySummaries     AgentDailySummary[] @relation("SummaryAgent")
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model SaverProfile {
+  id                    String    @id @default(uuid()) @db.Char(36)
+  userId                String    @unique @db.Char(36)
+  customerNumber        String    @unique @db.VarChar(20)
+  nationalId            String?   @unique @db.VarChar(30)
+  photoUrl              String?   @db.VarChar(500)
+  nationalIdPhotoUrl    String?   @db.VarChar(500)
+  nextOfKinName         String?   @db.VarChar(150)
+  nextOfKinPhone        String?   @db.VarChar(20)
+  nextOfKinRelationship String?   @db.VarChar(50)
+  preferredCurrencyCode String?   @db.Char(3)
+  area                  String?   @db.VarChar(100)
+  qrCode                String?   @unique @db.VarChar(100)
+  nfcCardUid            String?   @unique @db.VarChar(64)
+  registeredById        String?   @db.Char(36)
+  approvedById          String?   @db.Char(36)
+  approvedAt            DateTime?
+  latitude              Decimal?  @db.Decimal(9, 6)
+  longitude             Decimal?  @db.Decimal(9, 6)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user              User      @relation("SaverUser", fields: [userId], references: [id])
+  preferredCurrency Currency? @relation(fields: [preferredCurrencyCode], references: [code])
+
+  @@map("saver_profiles")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @db.Char(36)
+  familyId  String    @db.Char(36) // all tokens from one login; reuse revokes the family
+  tokenHash String    @unique @db.Char(64) // SHA-256 of the token, never the token itself
+  deviceId  String?   @db.Char(36)
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ---------- Money ----------
+
+model Currency {
+  code          String   @id @db.Char(3) // ISO 4217, e.g. UGX
+  name          String   @db.VarChar(50)
+  symbol        String   @db.VarChar(10)
+  decimalPlaces Int      @default(2) @db.TinyInt // UGX uses 0
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  accounts          Account[]
+  receivingAccounts ReceivingAccount[]
+  saverProfiles     SaverProfile[]
+  collectionLimits  CollectionLimit[]
+
+  @@map("currencies")
+}
+
+// The administrator's own accounts that savers send money to.
+model ReceivingAccount {
+  id            String        @id @default(uuid()) @db.Char(36)
+  currencyCode  String        @db.Char(3)
+  channel       PaymentMethod
+  provider      String        @db.VarChar(100) // e.g. MTN Uganda, Stanbic Bank
+  accountName   String        @db.VarChar(150)
+  accountNumber String        @db.VarChar(50)
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  currency        Currency         @relation(fields: [currencyCode], references: [code])
+  depositRequests DepositRequest[]
+
+  @@unique([channel, accountNumber])
+  @@map("receiving_accounts")
+}
+
+// One savings wallet per user per currency. No balance column on purpose.
+model Account {
+  id            String        @id @default(uuid()) @db.Char(36)
+  accountNumber String        @unique @db.VarChar(20)
+  ownerId       String        @db.Char(36)
+  currencyCode  String        @db.Char(3)
+  status        AccountStatus @default(ACTIVE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  owner              User                @relation(fields: [ownerId], references: [id])
+  currency           Currency            @relation(fields: [currencyCode], references: [code])
+  entries            LedgerEntry[]
+  collections        Collection[]
+  depositRequests    DepositRequest[]
+  withdrawalRequests WithdrawalRequest[]
+
+  @@unique([ownerId, currencyCode])
+  @@map("accounts")
+}
+
+// The ledger. Balance(account) = SUM(CREDIT) - SUM(DEBIT) over APPROVED rows.
+model LedgerEntry {
+  id            String         @id @default(uuid()) @db.Char(36)
+  accountId     String         @db.Char(36)
+  type          EntryType
+  direction     EntryDirection
+  amount        Decimal        @db.Decimal(18, 2) // always positive; direction gives the sign
+  status        EntryStatus    @default(APPROVED)
+  receiptNumber String         @unique @db.VarChar(30)
+  description   String?        @db.VarChar(255)
+  reversesId    String?        @unique @db.Char(36)
+  createdById   String         @db.Char(36)
+  approvedById  String?        @db.Char(36)
+  approvedAt    DateTime?
+  occurredAt    DateTime       @default(now())
+  createdAt     DateTime       @default(now())
+
+  account    Account      @relation(fields: [accountId], references: [id])
+  reverses   LedgerEntry? @relation("Reversal", fields: [reversesId], references: [id])
+  reversedBy LedgerEntry? @relation("Reversal")
+
+  collection        Collection?
+  depositRequest    DepositRequest?
+  withdrawalRequest WithdrawalRequest?
+
+  @@index([accountId, status, occurredAt])
+  @@map("ledger_entries")
+}
+
+// ---------- Field collection ----------
+
+model Collection {
+  id             String        @id @default(uuid()) @db.Char(36)
+  idempotencyKey String        @unique @db.Char(36) // generated on the device; makes offline sync safe to retry
+  saverId        String        @db.Char(36)
+  agentId        String        @db.Char(36)
+  accountId      String        @db.Char(36)
+  amount         Decimal       @db.Decimal(18, 2)
+  method         PaymentMethod @default(CASH)
+  reference      String?       @db.VarChar(100)
+  ledgerEntryId  String?       @unique @db.Char(36)
+  deviceId       String?       @db.Char(36)
+  latitude       Decimal?      @db.Decimal(9, 6)
+  longitude      Decimal?      @db.Decimal(9, 6)
+  collectedAt    DateTime // time on the device when the cash was taken
+  syncedAt       DateTime      @default(now())
+
+  saver       User         @relation("CollectionSaver", fields: [saverId], references: [id])
+  agent       User         @relation("CollectionAgent", fields: [agentId], references: [id])
+  account     Account      @relation(fields: [accountId], references: [id])
+  ledgerEntry LedgerEntry? @relation(fields: [ledgerEntryId], references: [id])
+  device      Device?      @relation(fields: [deviceId], references: [id])
+
+  @@index([agentId, collectedAt])
+  @@index([saverId, collectedAt])
+  @@map("collections")
+}
+
+model CollectionLimit {
+  id           String   @id @default(uuid()) @db.Char(36)
+  currencyCode String   @db.Char(3)
+  agentId      String?  @db.Char(36) // null = default for every agent
+  perTxnMax    Decimal  @db.Decimal(18, 2)
+  perDayMax    Decimal  @db.Decimal(18, 2)
+  updatedAt    DateTime @updatedAt
+
+  currency Currency @relation(fields: [currencyCode], references: [code])
+
+  @@unique([currencyCode, agentId])
+  @@map("collection_limits")
+}
+
+model CashHandover {
+  id           String         @id @default(uuid()) @db.Char(36)
+  agentId      String         @db.Char(36)
+  currencyCode String         @db.Char(3)
+  amount       Decimal        @db.Decimal(18, 2)
+  method       PaymentMethod // CASH to the office, or BANK deposit
+  reference    String?        @db.VarChar(100)
+  slipPhotoUrl String?        @db.VarChar(500)
+  status       HandoverStatus @default(SUBMITTED)
+  reviewedById String?        @db.Char(36)
+  reviewedAt   DateTime?
+  note         String?        @db.VarChar(255)
+  handedOverAt DateTime
+  createdAt    DateTime       @default(now())
+
+  agent User @relation("HandoverAgent", fields: [agentId], references: [id])
+
+  @@index([agentId, handedOverAt])
+  @@map("cash_handovers")
+}
+
+model AgentDailySummary {
+  id             String               @id @default(uuid()) @db.Char(36)
+  agentId        String               @db.Char(36)
+  businessDate   DateTime             @db.Date
+  currencyCode   String               @db.Char(3)
+  expectedAmount Decimal              @db.Decimal(18, 2) // from collections
+  declaredAmount Decimal?             @db.Decimal(18, 2) // what the agent says they hold
+  difference     Decimal?             @db.Decimal(18, 2)
+  status         ReconciliationStatus @default(OPEN)
+  reviewedById   String?              @db.Char(36)
+  reviewedAt     DateTime?
+  note           String?              @db.VarChar(255)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  agent User @relation("SummaryAgent", fields: [agentId], references: [id])
+
+  @@unique([agentId, businessDate, currencyCode])
+  @@map("agent_daily_summaries")
+}
+
+model AgentAssignment {
+  id           String    @id @default(uuid()) @db.Char(36)
+  agentId      String    @db.Char(36)
+  saverId      String?   @db.Char(36)
+  area         String?   @db.VarChar(100)
+  route        String?   @db.VarChar(100)
+  assignedById String    @db.Char(36)
+  startsAt     DateTime  @default(now())
+  endsAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  agent User  @relation("AssignmentAgent", fields: [agentId], references: [id])
+  saver User? @relation("AssignmentSaver", fields: [saverId], references: [id])
+
+  @@index([agentId, endsAt])
+  @@map("agent_assignments")
+}
+
+// ---------- Remote deposits & withdrawals ----------
+
+model DepositRequest {
+  id                 String        @id @default(uuid()) @db.Char(36)
+  saverId            String        @db.Char(36)
+  accountId          String        @db.Char(36)
+  receivingAccountId String?       @db.Char(36)
+  amount             Decimal       @db.Decimal(18, 2)
+  channel            PaymentMethod
+  reference          String        @db.VarChar(100)
+  receiptPhotoUrl    String?       @db.VarChar(500)
+  status             RequestStatus @default(PENDING)
+  reviewedById       String?       @db.Char(36)
+  reviewedAt         DateTime?
+  rejectionReason    String?       @db.VarChar(255)
+  ledgerEntryId      String?       @unique @db.Char(36)
+  createdAt          DateTime      @default(now())
+
+  saver            User              @relation("DepositSaver", fields: [saverId], references: [id])
+  account          Account           @relation(fields: [accountId], references: [id])
+  receivingAccount ReceivingAccount? @relation(fields: [receivingAccountId], references: [id])
+  ledgerEntry      LedgerEntry?      @relation(fields: [ledgerEntryId], references: [id])
+
+  @@unique([channel, reference]) // the same mobile-money reference can't be claimed twice
+  @@index([status, createdAt])
+  @@map("deposit_requests")
+}
+
+model WithdrawalRequest {
+  id              String           @id @default(uuid()) @db.Char(36)
+  saverId         String           @db.Char(36)
+  accountId       String           @db.Char(36)
+  amount          Decimal          @db.Decimal(18, 2)
+  payoutMethod    PaymentMethod
+  payoutReference String?          @db.VarChar(100)
+  status          WithdrawalStatus @default(PENDING)
+  reviewedById    String?          @db.Char(36)
+  reviewedAt      DateTime?
+  paidOutById     String?          @db.Char(36)
+  paidOutAt       DateTime?
+  rejectionReason String?          @db.VarChar(255)
+  ledgerEntryId   String?          @unique @db.Char(36)
+  createdAt       DateTime         @default(now())
+
+  saver       User         @relation("WithdrawalSaver", fields: [saverId], references: [id])
+  account     Account      @relation(fields: [accountId], references: [id])
+  ledgerEntry LedgerEntry? @relation(fields: [ledgerEntryId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("withdrawal_requests")
+}
+
+// ---------- Devices, sync, notifications ----------
+
+// Phones and smart POS terminals registered to Admins.
+model Device {
+  id             String       @id @default(uuid()) @db.Char(36)
+  agentId        String       @db.Char(36)
+  type           DeviceType
+  serialNumber   String       @unique @db.VarChar(100)
+  vendor         String?      @db.VarChar(50) // e.g. Sunmi, PAX
+  model          String?      @db.VarChar(50)
+  status         DeviceStatus @default(ACTIVE)
+  registeredById String       @db.Char(36)
+  lastSeenAt     DateTime?
+  deactivatedAt  DateTime?
+  createdAt      DateTime     @default(now())
+
+  agent       User         @relation("DeviceAgent", fields: [agentId], references: [id])
+  collections Collection[]
+  syncLogs    SyncLog[]
+
+  @@map("devices")
+}
+
+model SyncLog {
+  id             String     @id @default(uuid()) @db.Char(36)
+  deviceId       String     @db.Char(36)
+  agentId        String     @db.Char(36)
+  idempotencyKey String     @db.Char(36)
+  entityType     String     @db.VarChar(50) // collection, saver_registration, ...
+  status         SyncStatus
+  error          String?    @db.VarChar(500)
+  receivedAt     DateTime   @default(now())
+
+  device Device @relation(fields: [deviceId], references: [id])
+
+  @@index([idempotencyKey])
+  @@index([deviceId, receivedAt])
+  @@map("sync_logs")
+}
+
+model DeviceToken {
+  id         String   @id @default(uuid()) @db.Char(36)
+  userId     String   @db.Char(36)
+  token      String   @unique @db.VarChar(255) // FCM registration token
+  platform   Platform
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("device_tokens")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @db.Char(36)
+  type      String    @db.VarChar(50) // collection_recorded, deposit_confirmed, ...
+  title     String    @db.VarChar(150)
+  body      String    @db.VarChar(500)
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+// ---------- Audit & settings ----------
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String?  @db.Char(36)
+  action     String   @db.VarChar(100) // e.g. auth.login, deposit.approve
+  entityType String?  @db.VarChar(50)
+  entityId   String?  @db.VarChar(36)
+  before     Json?
+  after      Json?
+  ipAddress  String?  @db.VarChar(45)
+  deviceId   String?  @db.Char(36)
+  latitude   Decimal? @db.Decimal(9, 6)
+  longitude  Decimal? @db.Decimal(9, 6)
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
+
+model Setting {
+  key         String   @id @db.VarChar(100)
+  value       Json
+  updatedById String?  @db.Char(36)
+  updatedAt   DateTime @updatedAt
+
+  @@map("settings")
+}

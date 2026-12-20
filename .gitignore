@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment (never commit secrets; copy .env.example instead)
+.env
+.env.*
+!.env.example
+
+# Prisma generated client (rebuilt by `npm install` / `npm run db:generate`)
+backend/src/generated/
+
+# Flutter / Dart
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/build/
+mobile/android/local.properties
+mobile/ios/Pods/
+*.keystore
+*.jks
+google-services.json
+GoogleService-Info.plist
+
+# Editors and OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+*.log
