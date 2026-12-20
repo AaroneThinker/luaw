@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { toPage } from '../../common/dto/page-query.dto.js';
 import { Money } from '../../common/money/money.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { LedgerService } from '../transactions/ledger.service.js';
@@ -29,5 +30,50 @@ export class AccountsService {
         a.currency.decimalPlaces,
       ),
     }));
+  }
+
+  /**
+   * Transaction history for one of the owner's accounts, newest first.
+   * The owner is part of the query, so another person's account is simply
+   * "not found".
+   */
+  async history(
+    ownerId: string,
+    accountId: string,
+    cursor: string | undefined,
+    limit: number,
+  ) {
+    const account = await this.prisma.account.findFirst({
+      where: { id: accountId, ownerId },
+      include: { currency: true },
+    });
+    if (!account) throw new NotFoundException('Account not found');
+
+    const rows = await this.prisma.ledgerEntry.findMany({
+      where: { accountId: account.id, status: { not: 'REJECTED' } },
+      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true,
+        type: true,
+        direction: true,
+        amount: true,
+        status: true,
+        receiptNumber: true,
+        description: true,
+        occurredAt: true,
+      },
+    });
+
+    const page = toPage(rows, limit);
+    return {
+      currency: account.currencyCode,
+      nextCursor: page.nextCursor,
+      items: page.items.map((e) => ({
+        ...e,
+        amount: Money.toApi(e.amount, account.currency.decimalPlaces),
+      })),
+    };
   }
 }

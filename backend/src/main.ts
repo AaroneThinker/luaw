@@ -18,7 +18,9 @@ async function bootstrap() {
       app,
       new DocumentBuilder()
         .setTitle('LUAW Savings API')
-        .setDescription('API for the web admin portal and the mobile app')
+        .setDescription(
+          'API for the web app (admin and saver portals) and the mobile app',
+        )
         .setVersion('0.1.0')
         .addBearerAuth()
         .build(),

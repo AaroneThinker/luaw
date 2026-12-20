@@ -39,12 +39,13 @@ src/
 └── modules/            # one folder per feature
     ├── auth/           # login (username or email), refresh rotation, lockout   ✔
     ├── currencies/     # list, create, update (Super Admin)                     ✔
-    ├── accounts/       # GET /accounts/me with balances from the ledger         ✔
+    ├── accounts/       # own balances and transaction history (/accounts/me)     ✔
     ├── transactions/   # LedgerService: balances are always computed            ✔
     ├── audit-logs/     # AuditLogsService.record()                              ✔
+    ├── notifications/  # own inbox (/notifications/me); push and SMS next        ✔
     ├── health/                                                                  ✔
     ├── users/  savers/  deposits/  collections/  cash-handovers/
-    └── withdrawals/  devices/  assignments/  sync/  notifications/  reports/   (empty, next)
+    └── withdrawals/  devices/  assignments/  sync/  reports/                   (empty, next)
 ```
 
 ## Rules for new code

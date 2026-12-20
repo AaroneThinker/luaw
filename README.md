@@ -8,7 +8,7 @@ balances and get notified on their phones.
 | Folder | What | Status |
 | --- | --- | --- |
 | [backend/](backend/) | NestJS API, Prisma, MySQL 8 | Started: auth, currencies, balances, full database schema |
-| [web-admin/](web-admin/) | React + Vite + Tailwind admin portal | Folder layout only |
+| [web/](web/) | React + Vite + Tailwind web app: admin portal for Super Admins and Admins, self-service portal for savers | Folder layout only |
 | [mobile/](mobile/) | Flutter app for savers and field agents (phones and smart POS terminals) | Folder layout only |
 | [docs/](docs/) | Architecture, data model, API | Started |
 

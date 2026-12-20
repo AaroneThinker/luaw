@@ -2,10 +2,10 @@
 
 ```
             ┌──────────────────┐        ┌────────────────────────────┐
-            │  web-admin       │        │  mobile (Flutter)          │
-            │  React + Vite    │        │  Saver screens             │
-            │  Super Admin,    │        │  Agent screens (phones and │
-            │  Admin           │        │  Android smart POS)        │
+            │  web (React)     │        │  mobile (Flutter)          │
+            │  /admin: Super   │        │  Saver screens             │
+            │  Admin, Admin    │        │  Agent screens (phones and │
+            │  /my: Savers     │        │  Android smart POS)        │
             └────────┬─────────┘        └──────────┬─────────────────┘
                      │ HTTPS / JSON (JWT)          │ HTTPS / JSON (JWT)
                      ▼                             ▼  offline queue → /sync
@@ -26,14 +26,25 @@
 ```
 luaw/
 ├── backend/            NestJS API (built: auth, currencies, balances, health)
-├── web-admin/          React admin portal (folders only)
+├── web/                React web app: admin portal + saver portal (folders only)
 ├── mobile/             Flutter app (folders only)
 ├── docs/               this folder
 └── docker-compose.yml  MySQL 8 + Redis for local development
 ```
 
 Each app is organised **by feature**: deposits live in `deposits/` in the
-backend, the web portal and the mobile app.
+backend, the web app and the mobile app.
+
+## Who uses what
+
+| Role | Web app | Mobile app |
+| --- | --- | --- |
+| Super Admin | Admin portal (`/admin`), everything | optional |
+| Admin / Field Agent | Admin portal (`/admin`) | Agent screens, on phones and smart POS terminals |
+| Saver | Saver portal (`/my`): balances, history, statements, notifications | Saver screens |
+
+Savers and staff share one web app. The role from `GET /auth/me` decides
+which portal opens, and the API enforces it on every request.
 
 ## Rules every part follows
 

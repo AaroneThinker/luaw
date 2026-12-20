@@ -25,7 +25,7 @@ jobs:
           --health-interval=10s --health-timeout=5s --health-retries=10
     env:
       NODE_ENV: test
-      DATABASE_URL: mysql://root:root@127.0.0.1:3306/luaw
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/luaw?allowPublicKeyRetrieval=true
       JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters-long
       SEED_SUPER_ADMIN_USERNAME: superadmin
       SEED_SUPER_ADMIN_EMAIL: admin@example.com

@@ -1,8 +1,15 @@
 import { Module } from '@nestjs/common';
+import { NotificationsController } from './notifications.controller.js';
+import { NotificationsService } from './notifications.service.js';
 
 /**
- * Notifications: FCM push (firebase-admin), SMS (Africa's Talking) for OTPs and
- * receipts, in-app inbox. Sent from BullMQ jobs. Not built yet.
+ * Notifications. Built: the in-app inbox (GET /notifications/me, mark read).
+ * Next: FCM push (firebase-admin), SMS (Africa's Talking) for OTPs and
+ * receipts, sent from BullMQ jobs.
  */
-@Module({})
+@Module({
+  controllers: [NotificationsController],
+  providers: [NotificationsService],
+  exports: [NotificationsService],
+})
 export class NotificationsModule {}

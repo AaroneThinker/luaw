@@ -24,12 +24,25 @@ production.
 | POST | `/auth/logout` | public | `{ refreshToken }` ends that login |
 | GET | `/auth/me` | any role | the signed-in user |
 | GET | `/accounts/me` | any role | own accounts and balances per currency |
+| GET | `/accounts/me/:accountId/transactions` | any role | own history for one account, newest first; `?limit=20&cursor=` (404 if the account isn't yours) |
+| GET | `/notifications/me` | any role | own inbox, newest first, with an `unread` count; `?limit=&cursor=` |
+| POST | `/notifications/me/:id/read` | any role | mark one read |
+| POST | `/notifications/me/read-all` | any role | mark all read |
 | GET | `/currencies` | any role | active currencies |
 | POST | `/currencies` | Super Admin | add a currency |
 | PATCH | `/currencies/:code` | Super Admin | edit or deactivate a currency |
 
+## Self-service ("me") endpoints
+
+Routes under `/accounts/me` and `/notifications/me` serve the saver web portal
+and the mobile app. They take the user from the token and include the owner
+in every database query, so there is no way to ask for someone else's data.
+
+Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
+`nextCursor` back as `?cursor=` for the next page.
+
 ## Next
 
-Savers (registration, approval, OTP), collections and the offline `/sync`
+Monthly PDF statements for savers, savers (registration, approval, OTP), collections and the offline `/sync`
 endpoint, deposits, withdrawals, cash handovers, devices, notifications,
 reports.
