@@ -62,11 +62,24 @@ Super Admin approves it.
 
 ## Cash in hand
 
-An Admin's cash in hand per currency = their collections - their
-`cash_handovers` (cash to the office, or banked into one of the
+An Admin's cash in hand per currency = their collections, except those
+whose ledger entry was rejected, minus their `cash_handovers`, except
+flagged ones (cash to the office, or banked into one of the
 `bank_accounts` with a deposit-slip reference). It is computed, not stored.
+`collections.currencyCode` is copied from the account so this needs no
+join.
+
+`agent_daily_summaries` keeps one row per Admin, business day and
+currency, written when the Admin declares the cash they counted:
+`expectedAmount` (cash in hand at the end of that day, as computed when
+they declared), `declaredAmount` and `difference`. Its status runs
+SUBMITTED, then RECONCILED (final) or FLAGGED (the Admin can declare
+again).
 
 ## Not decided yet
+
+- Whether cash an Admin pays out for a withdrawal comes out of their cash
+  in hand. If so, cash in hand also subtracts those payouts.
 
 - Whether to add a cached balance column later for speed. If so it must be
   updated in the same transaction as the ledger entry and checked against the

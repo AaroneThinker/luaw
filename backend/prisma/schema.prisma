@@ -245,6 +245,7 @@ model Currency {
   bankAccounts     BankAccount[]
   saverProfiles    SaverProfile[]
   collectionLimits CollectionLimit[]
+  collections      Collection[]
 
   @@map("currencies")
 }
@@ -330,6 +331,9 @@ model Collection {
   saverId        String   @db.Char(36)
   agentId        String   @db.Char(36)
   accountId      String   @db.Char(36)
+  // The account's currency, copied so cash in hand can be totalled per Admin
+  // and currency without joining accounts. An account's currency never changes.
+  currencyCode   String   @db.Char(3)
   amount         Decimal  @db.Decimal(18, 2)
   // The balance printed on the receipt when it was issued, so a reprint
   // matches the original. A snapshot only: balances always come from the ledger.
@@ -344,10 +348,12 @@ model Collection {
   saver       User         @relation("CollectionSaver", fields: [saverId], references: [id])
   agent       User         @relation("CollectionAgent", fields: [agentId], references: [id])
   account     Account      @relation(fields: [accountId], references: [id])
+  currency    Currency     @relation(fields: [currencyCode], references: [code])
   ledgerEntry LedgerEntry? @relation(fields: [ledgerEntryId], references: [id])
   device      Device?      @relation(fields: [deviceId], references: [id])
 
   @@index([agentId, collectedAt])
+  @@index([agentId, currencyCode, collectedAt])
   @@index([saverId, collectedAt])
   @@map("collections")
 }
@@ -401,13 +407,15 @@ model AgentDailySummary {
   agentId        String               @db.Char(36)
   businessDate   DateTime             @db.Date
   currencyCode   String               @db.Char(3)
-  expectedAmount Decimal              @db.Decimal(18, 2) // from collections
-  declaredAmount Decimal?             @db.Decimal(18, 2) // what the agent says they hold
-  difference     Decimal?             @db.Decimal(18, 2)
+  expectedAmount Decimal              @db.Decimal(18, 2) // cash in hand the records say the Admin had at the end of the day
+  declaredAmount Decimal?             @db.Decimal(18, 2) // what the Admin counted and declared
+  difference     Decimal?             @db.Decimal(18, 2) // declared - expected: negative is a shortage
   status         ReconciliationStatus @default(OPEN)
+  agentNote      String?              @db.VarChar(255) // the Admin's explanation, e.g. of a shortage
+  submittedAt    DateTime?
   reviewedById   String?              @db.Char(36)
   reviewedAt     DateTime?
-  note           String?              @db.VarChar(255)
+  note           String?              @db.VarChar(255) // the Super Admin's review note
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 

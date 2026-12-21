@@ -58,6 +58,19 @@ production.
 | GET | `/sync/savers` | Super Admin, Admin (on a device) | savers and accounts for offline search and card lookup; `?since=&cursor=&limit=` (up to 500) |
 | GET | `/sync/logs` | Super Admin, Admin | sync history; `?deviceId=&status=`, Super Admin also `&agentId=`; paged |
 | POST | `/devices/:id/enrollment-code` | Super Admin | `{ agentId? }` new setup code: re-link the device, bring a deactivated one back, or hand it to another Admin |
+| GET | `/cash-in-hand` | Super Admin, Admin | cash each Admin holds per currency: `collected`, `handedOver`, `awaitingConfirmation`, `cashInHand`; Super Admin `?agentId=`; Admins get their own |
+| POST | `/cash-handovers` | Super Admin, Admin | `{ idempotencyKey, currencyCode, amount, method: CASH \| BANK, bankAccountId?, reference?, handedOverAt, latitude?, longitude? }`. See below |
+| GET | `/cash-handovers` | Super Admin, Admin | newest first; `?status=&currency=&from=&to=`, Super Admin also `&agentId=`; Admins only ever get their own; paged |
+| GET | `/cash-handovers/:id` | Super Admin, Admin | one handover (404 for another Admin's) |
+| POST | `/cash-handovers/:id/confirm` | Super Admin | `{ note? }` the cash arrived; also clears a flag |
+| POST | `/cash-handovers/:id/flag` | Super Admin | `{ note }`; its cash counts as still held, and the Admin is told why |
+| POST | `/day-end` | Admin | `{ date?, declared: [{ currencyCode, amount }], note? }` the cash counted at the end of the day; can be sent again until reconciled |
+| GET | `/day-end` | Super Admin, Admin | `?date=` (today by default), Super Admin also `&agentId=`: per Admin and currency, collected and handed over that day, expected, declared, difference, status |
+| POST | `/day-end/:id/reconcile` | Super Admin | `{ note? }` accepts the day; final |
+| POST | `/day-end/:id/flag` | Super Admin | `{ note }`; the Admin is told and can declare again |
+| GET | `/bank-accounts` | Super Admin, Admin | accounts to bank cash into; `?currency=`; Admins see active ones only |
+| POST | `/bank-accounts` | Super Admin | `{ currencyCode, bankName, branch?, accountName, accountNumber }` |
+| PATCH | `/bank-accounts/:id` | Super Admin | change details, or `isActive: false` to hide it |
 
 ## Registering savers
 
@@ -175,6 +188,35 @@ matches a saver the device registered offline. Page with `nextCursor`; keep
 the first page's `serverTime` and pass it as `since` next time to get only
 what changed.
 
+## Cash in hand and end of day
+
+An Admin's cash in hand is worked out from the records every time, per
+currency:
+
+    cash in hand = collections (not rejected) - handovers (not flagged)
+
+A collection waiting for approval counts: the Admin has the cash. A
+rejected one doesn't.
+
+**Handovers.** The Admin hands cash over at the office (`CASH`) or banks
+it (`BANK`, with one of the `/bank-accounts` in the same currency and the
+deposit slip number as `reference`). A handover can't be for more than the
+Admin holds (400, the message gives both amounts with commas). It lowers
+cash in hand at once, shown as `awaitingConfirmation` until the Super Admin
+confirms it. A flagged handover stops counting, so the cash is with the
+Admin again until it is confirmed. Retrying with the same `idempotencyKey`
+returns the saved handover.
+
+**End of day.** The Admin counts their cash and declares it per currency
+(`POST /day-end`). The server keeps what the records say they should hold
+at the end of that business day (`BUSINESS_TIMEZONE`) as `expected`, and
+`difference = declared - expected` (negative is a shortage).
+`GET /day-end` lists every Admin who moved or held cash that day, with
+`NOT_SUBMITTED` for those who haven't declared.
+`changedSinceSubmitted` is true when `expected` has moved since the
+declaration, for example because a collection synced late. The Super Admin
+reconciles each row (final) or flags it.
+
 ## Self-service ("me") endpoints
 
 Routes under `/accounts/me` and `/notifications/me` serve the saver web portal
@@ -187,5 +229,5 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 ## Next
 
 Monthly PDF statements for savers, SMS OTP and photo uploads for savers, push and SMS
-receipts, reversal requests, withdrawals, cash handovers, PIN/biometric unlock for Admins, notifications,
+receipts, reversal requests, withdrawals, PIN/biometric unlock for Admins, notifications,
 reports.

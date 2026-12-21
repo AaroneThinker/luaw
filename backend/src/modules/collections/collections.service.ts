@@ -180,6 +180,7 @@ export class CollectionsService {
         saverId: account.ownerId,
         agentId: actor.id,
         accountId: account.id,
+        currencyCode: account.currencyCode,
         amount,
         balanceAfter: balance,
         ledgerEntryId: entry.id,
@@ -247,7 +248,7 @@ export class CollectionsService {
               ...(query.to ? { lt: new Date(query.to) } : {}),
             }
           : undefined,
-      ...(query.currency ? { account: { currencyCode: query.currency } } : {}),
+      currencyCode: query.currency,
       ...(query.status
         ? { ledgerEntry: { is: { status: query.status } } }
         : {}),
@@ -496,7 +497,7 @@ export class CollectionsService {
       _sum: { amount: true },
       where: {
         agentId: actor.id,
-        account: { currencyCode },
+        currencyCode,
         collectedAt: { gte: day.start, lt: day.end },
         ledgerEntry: { is: { status: { not: 'REJECTED' } } },
       },

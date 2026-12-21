@@ -14,6 +14,14 @@ export function businessDay(
     month: '2-digit',
     day: '2-digit',
   }).format(at);
+  return businessDayOf(date, timeZone);
+}
+
+/** The business day for a date written YYYY-MM-DD. */
+export function businessDayOf(
+  date: string,
+  timeZone: string,
+): { date: string; start: Date; end: Date } {
   const [y, m, d] = date.split('-').map(Number);
   return {
     date,

@@ -222,6 +222,7 @@ describe('LUAW API (e2e)', () => {
     let deviceSecret: string;
     let saverId: string;
     let accountId: string;
+    let bankAccountId: string | undefined;
 
     beforeAll(async () => {
       prisma = app.get(PrismaService);
@@ -313,6 +314,20 @@ describe('LUAW API (e2e)', () => {
         where: { agentId },
         select: { id: true },
       });
+      const handovers = await prisma.cashHandover.findMany({
+        where: { agentId },
+        select: { id: true },
+      });
+      const summaries = await prisma.agentDailySummary.findMany({
+        where: { agentId },
+        select: { id: true },
+      });
+      await prisma.cashHandover.deleteMany({ where: { agentId } });
+      await prisma.agentDailySummary.deleteMany({ where: { agentId } });
+      if (bankAccountId) {
+        await prisma.bankAccount.delete({ where: { id: bankAccountId } });
+      }
+      await prisma.notification.deleteMany({ where: { userId: agentId } });
       await prisma.collection.deleteMany({ where: { agentId } });
       await prisma.ledgerEntry.deleteMany({
         where: { account: { ownerId: { in: savers } } },
@@ -331,7 +346,14 @@ describe('LUAW API (e2e)', () => {
             { actorId: agentId },
             {
               entityId: {
-                in: [...ids, deviceId, ...collections.map((c) => c.id)],
+                in: [
+                  ...ids,
+                  deviceId,
+                  ...collections.map((c) => c.id),
+                  ...handovers.map((h) => h.id),
+                  ...summaries.map((h) => h.id),
+                  ...(bankAccountId ? [bankAccountId] : []),
+                ],
               },
             },
             {
@@ -506,6 +528,141 @@ describe('LUAW API (e2e)', () => {
         ),
       ).toMatchObject({
         accounts: [expect.objectContaining({ currency: 'UGX' })],
+      });
+    });
+
+    describe('cash in hand', () => {
+      const api = (token: string) => ({
+        get: (path: string) =>
+          request(app.getHttpServer())
+            .get(`/api/v1${path}`)
+            .set('Authorization', `Bearer ${token}`),
+        post: (path: string, body: object = {}) =>
+          request(app.getHttpServer())
+            .post(`/api/v1${path}`)
+            .set('Authorization', `Bearer ${token}`)
+            .send(body),
+      });
+      const held = async () => {
+        const rows = (await api(agentToken).get('/cash-in-hand').expect(200))
+          .body as { currency: string; cashInHand: string }[];
+        return Number(rows.find((r) => r.currency === 'UGX')!.cashInHand);
+      };
+      const handover = (body: object) =>
+        api(agentToken).post('/cash-handovers', {
+          idempotencyKey: randomUUID(),
+          currencyCode: 'UGX',
+          method: 'CASH',
+          handedOverAt: new Date().toISOString(),
+          ...body,
+        });
+
+      it('works out cash in hand from collections and handovers', async () => {
+        const start = await held();
+        expect(start).toBeGreaterThan(100000);
+
+        // Not more than the Admin holds.
+        const tooMuch = await handover({ amount: String(start + 1) }).expect(
+          400,
+        );
+        expect(tooMuch.body.message).toContain(
+          `You hold UGX ${start.toLocaleString('en-US')}`,
+        );
+
+        // A bank deposit into an account the Super Admin keeps.
+        const bank = await api(superToken)
+          .post('/bank-accounts', {
+            currencyCode: 'UGX',
+            bankName: 'Test Bank',
+            accountName: 'LUAW Savings',
+            accountNumber: `ACC-${suffix}`,
+          })
+          .expect(201);
+        bankAccountId = bank.body.id;
+        const listed = await api(agentToken).get('/bank-accounts').expect(200);
+        expect(listed.body.map((b: { id: string }) => b.id)).toContain(
+          bankAccountId,
+        );
+
+        const body = {
+          idempotencyKey: randomUUID(),
+          amount: '100000',
+          method: 'BANK',
+          bankAccountId,
+          reference: `DS-${suffix}`,
+        };
+        const deposit = await handover(body).expect(201);
+        expect(deposit.body).toMatchObject({
+          status: 'SUBMITTED',
+          amountFormatted: '100,000',
+          bankAccount: { id: bankAccountId },
+        });
+        const retry = await handover(body).expect(201);
+        expect(retry.body.id).toBe(deposit.body.id);
+        expect(await held()).toBe(start - 100000);
+
+        // Only the Super Admin reviews; a flagged handover's cash counts
+        // as still held until it is confirmed.
+        await api(agentToken)
+          .post(`/cash-handovers/${deposit.body.id}/confirm`)
+          .expect(403);
+        await api(superToken)
+          .post(`/cash-handovers/${deposit.body.id}/flag`, {
+            note: 'Slip unreadable',
+          })
+          .expect(200);
+        expect(await held()).toBe(start);
+        const confirmed = await api(superToken)
+          .post(`/cash-handovers/${deposit.body.id}/confirm`, {
+            note: 'Seen on the statement',
+          })
+          .expect(200);
+        expect(confirmed.body.status).toBe('CONFIRMED');
+        expect(await held()).toBe(start - 100000);
+      });
+
+      it('takes the end-of-day count and lets the Super Admin reconcile it', async () => {
+        const expected = await held();
+        const declared = expected - 1000;
+        const submitted = await api(agentToken)
+          .post('/day-end', {
+            declared: [{ currencyCode: 'UGX', amount: String(declared) }],
+            note: 'Gave change',
+          })
+          .expect(200);
+        const row = submitted.body.rows.find(
+          (r: { currency: string }) => r.currency === 'UGX',
+        );
+        expect(row).toMatchObject({
+          status: 'SUBMITTED',
+          expected: String(expected),
+          declared: String(declared),
+          difference: '-1000',
+          differenceFormatted: '-1,000',
+          agentNote: 'Gave change',
+        });
+
+        const overview = await api(superToken)
+          .get(`/day-end?agentId=${agentId}`)
+          .expect(200);
+        expect(overview.body.rows).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ summaryId: row.summaryId }),
+          ]),
+        );
+
+        await api(agentToken)
+          .post(`/day-end/${row.summaryId}/reconcile`)
+          .expect(403);
+        await api(superToken)
+          .post(`/day-end/${row.summaryId}/reconcile`)
+          .expect(200);
+        // Final: the Admin can't change it any more.
+        await api(agentToken)
+          .post('/day-end', {
+            declared: [{ currencyCode: 'UGX', amount: String(expected) }],
+          })
+          .expect(409);
       });
     });
 

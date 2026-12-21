@@ -48,7 +48,8 @@ src/
     ├── collections/    # record cash, receipts, limits and approval              ✔
     ├── devices/        # register, link with a setup code, deactivate lost ones   ✔
     ├── sync/           # offline queue upload, saver download for offline use    ✔
-    ├── users/  cash-handovers/
+    ├── cash-handovers/ # cash in hand, handovers, end-of-day count, bank accounts ✔
+    ├── users/
     └── withdrawals/  assignments/  reports/                   (empty, next)
 ```
 

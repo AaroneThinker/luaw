@@ -12,12 +12,8 @@ import {
   Matches,
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/dto/page-query.dto.js';
+import { AMOUNT_PATTERN, amountMessage } from '../../../common/money/amount.js';
 import { EntryStatus } from '../../../generated/prisma/enums.js';
-
-/** A plain positive amount as a string: digits, optional 1-2 decimals, no commas. */
-const AMOUNT = /^\d{1,16}(\.\d{1,2})?$/;
-const AMOUNT_MESSAGE =
-  'must be a plain amount like "50000" or "12.50" (no commas; the app strips them)';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -41,7 +37,7 @@ export class RecordCollectionDto {
   accountId: string;
 
   @ApiProperty({ example: '50000', description: 'Amount as a string' })
-  @Matches(AMOUNT, { message: `amount ${AMOUNT_MESSAGE}` })
+  @Matches(AMOUNT_PATTERN, { message: amountMessage('amount') })
   amount: string;
 
   @ApiProperty({
@@ -125,13 +121,13 @@ export class SetCollectionLimitDto {
     example: '2000000',
     description: 'Largest single collection without approval',
   })
-  @Matches(AMOUNT, { message: `perTxnMax ${AMOUNT_MESSAGE}` })
+  @Matches(AMOUNT_PATTERN, { message: amountMessage('perTxnMax') })
   perTxnMax: string;
 
   @ApiProperty({
     example: '10000000',
     description: 'Largest total per business day without approval',
   })
-  @Matches(AMOUNT, { message: `perDayMax ${AMOUNT_MESSAGE}` })
+  @Matches(AMOUNT_PATTERN, { message: amountMessage('perDayMax') })
   perDayMax: string;
 }

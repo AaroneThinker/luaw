@@ -163,6 +163,7 @@ describe('CollectionsService', () => {
         idempotencyKey: dto.idempotencyKey,
         agentId: 'admin-1',
         saverId: 'saver-1',
+        currencyCode: 'UGX',
         ledgerEntryId: 'entry-1',
         deviceId: 'device-1',
       });
@@ -329,7 +330,7 @@ describe('CollectionsService', () => {
       const where = prisma.collection.aggregate.mock.calls[0][0].where;
       expect(where).toMatchObject({
         agentId: 'admin-1',
-        account: { currencyCode: 'UGX' },
+        currencyCode: 'UGX',
         ledgerEntry: { is: { status: { not: 'REJECTED' } } },
       });
       // Kampala is UTC+3, so the business day starts at 21:00 UTC.
