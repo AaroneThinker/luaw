@@ -8,7 +8,7 @@ mobile app can create records offline.
 | --- | --- |
 | People & access | `users` (role: SUPER_ADMIN, ADMIN, SAVER), `saver_profiles`, `refresh_tokens`, `otp_codes` |
 | Money | `currencies`, `bank_accounts` (where Admins bank collected cash), `accounts` (one per user per currency), `ledger_entries` |
-| Field work | `collections`, `collection_limits`, `cash_handovers`, `agent_daily_summaries`, `agent_assignments` |
+| Field work | `collections`, `collection_limits`, `cash_handovers`, `agent_daily_summaries` |
 | Requests | `withdrawal_requests` |
 | Devices & messages | `devices`, `sync_logs`, `device_tokens`, `notifications` |
 | Control | `audit_logs`, `settings` |

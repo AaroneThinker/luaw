@@ -152,8 +152,6 @@ model User {
   withdrawalsReviewed WithdrawalRequest[] @relation("WithdrawalReviewer")
   withdrawalsPaidOut  WithdrawalRequest[] @relation("WithdrawalPayer")
   cashHandovers       CashHandover[]      @relation("HandoverAgent")
-  assignmentsAsAgent  AgentAssignment[]   @relation("AssignmentAgent")
-  assignmentsAsSaver  AgentAssignment[]   @relation("AssignmentSaver")
   dailySummaries      AgentDailySummary[] @relation("SummaryAgent")
 
   @@index([role, status])
@@ -427,24 +425,6 @@ model AgentDailySummary {
 
   @@unique([agentId, businessDate, currencyCode])
   @@map("agent_daily_summaries")
-}
-
-model AgentAssignment {
-  id           String    @id @default(uuid()) @db.Char(36)
-  agentId      String    @db.Char(36)
-  saverId      String?   @db.Char(36)
-  area         String?   @db.VarChar(100)
-  route        String?   @db.VarChar(100)
-  assignedById String    @db.Char(36)
-  startsAt     DateTime  @default(now())
-  endsAt       DateTime?
-  createdAt    DateTime  @default(now())
-
-  agent User  @relation("AssignmentAgent", fields: [agentId], references: [id])
-  saver User? @relation("AssignmentSaver", fields: [saverId], references: [id])
-
-  @@index([agentId, endsAt])
-  @@map("agent_assignments")
 }
 
 // ---------- Withdrawals ----------

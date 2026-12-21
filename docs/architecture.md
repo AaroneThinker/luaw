@@ -13,7 +13,7 @@
             │  backend: NestJS REST API  (/api/v1)         │
             │  auth · savers · accounts · ledger           │
             │  collections · withdrawals · cash handovers  │
-            │  devices · assignments · sync · reports      │
+            │  devices · sync · reports                    │
             └───┬──────────────┬──────────────┬────────────┘
                 │              │              │ BullMQ jobs
                 ▼              ▼              ▼

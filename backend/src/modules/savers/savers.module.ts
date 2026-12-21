@@ -10,9 +10,10 @@ import { SaversService } from './savers.service.js';
  * and by savers themselves (approved by an Admin), search, card lookup,
  * extra currency accounts, NFC card links.
  *
+ * Savers are open to every Admin: any Admin can find and serve any saver.
+ *
  * Next: SMS OTP phone check (needs the SMS gateway), photo and ID uploads
- * (needs file storage), limiting Admins to their assigned savers (needs
- * the assignments module).
+ * (needs file storage).
  */
 @Module({
   imports: [AccountsModule, DevicesModule, NotificationsModule],

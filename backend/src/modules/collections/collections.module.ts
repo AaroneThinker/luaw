@@ -12,7 +12,7 @@ import { CollectionsService } from './collections.service.js';
  *
  * Next: push/SMS receipts (notifications module), the offline /sync
  * endpoint, reversal requests (transactions module), cash in hand
- * (cash-handovers module), limiting Admins to their assigned savers.
+ * (cash-handovers module).
  */
 @Module({
   imports: [DevicesModule, NotificationsModule],

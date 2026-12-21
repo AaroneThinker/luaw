@@ -51,7 +51,7 @@ src/
     ├── cash-handovers/ # cash in hand, handovers, end-of-day count, bank accounts ✔
     ├── withdrawals/    # saver requests, approval, payout (cash or bank)       ✔
     ├── users/
-    └── assignments/  reports/                                 (empty, next)
+    └── reports/                                               (empty, next)
 ```
 
 ## Rules for new code

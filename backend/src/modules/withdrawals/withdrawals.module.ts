@@ -16,8 +16,8 @@ import { WithdrawalsService } from './withdrawals.service.js';
  * hand.
  *
  * Next: requests made by an Admin for a saver without the app, a check that
- * the right person collects the cash (OTP to the saver's phone), withdrawal
- * limits, and limiting Admins to their assigned savers.
+ * the right person collects the cash (OTP to the saver's phone), and
+ * withdrawal limits.
  */
 @Module({
   imports: [CashHandoversModule, DevicesModule, NotificationsModule],

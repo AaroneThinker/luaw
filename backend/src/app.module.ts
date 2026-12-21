@@ -7,7 +7,6 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { RolesGuard } from './common/guards/roles.guard.js';
 import { validateEnv } from './config/env.validation.js';
 import { AccountsModule } from './modules/accounts/accounts.module.js';
-import { AssignmentsModule } from './modules/assignments/assignments.module.js';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CashHandoversModule } from './modules/cash-handovers/cash-handovers.module.js';
@@ -51,7 +50,6 @@ import { PrismaModule } from './prisma/prisma.module.js';
     CashHandoversModule,
     WithdrawalsModule,
     DevicesModule,
-    AssignmentsModule,
     SyncModule,
     NotificationsModule,
     ReportsModule,

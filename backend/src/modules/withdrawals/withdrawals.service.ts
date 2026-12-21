@@ -180,10 +180,7 @@ export class WithdrawalsService {
 
   // ---------- staff ----------
 
-  /**
-   * Requests, newest first. Admins see every saver's for now; limiting them
-   * to their assigned savers comes with the assignments module.
-   */
+  /** Requests, newest first. Every Admin can handle every saver's. */
   async list(query: ListWithdrawalsQueryDto) {
     return this.page(
       {
