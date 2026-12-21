@@ -3,7 +3,11 @@ import { LedgerService } from './ledger.service.js';
 
 describe('LedgerService', () => {
   const groupBy = vi.fn();
-  const prisma = { ledgerEntry: { groupBy } } as any;
+  const heldGroupBy = vi.fn();
+  const prisma = {
+    ledgerEntry: { groupBy },
+    withdrawalRequest: { groupBy: heldGroupBy },
+  } as any;
   const ledger = new LedgerService(prisma);
 
   beforeEach(() => groupBy.mockReset());
@@ -37,6 +41,19 @@ describe('LedgerService', () => {
         where: { accountId: { in: ['a1', 'a2', 'a3'] }, status: 'APPROVED' },
       }),
     );
+  });
+
+  it('holds back withdrawal requests not yet paid out', async () => {
+    heldGroupBy.mockResolvedValue([
+      { accountId: 'a1', _sum: { amount: new Prisma.Decimal('70000') } },
+    ]);
+    const held = await ledger.heldForWithdrawals(['a1', 'a2']);
+    expect(held.get('a1')?.toString()).toBe('70000');
+    expect(held.get('a2')?.toString()).toBe('0');
+    expect(heldGroupBy.mock.calls[0][0].where).toEqual({
+      accountId: { in: ['a1', 'a2'] },
+      status: { in: ['PENDING', 'APPROVED'] },
+    });
   });
 
   it('makes receipt numbers with the date and an unambiguous suffix', () => {

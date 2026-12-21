@@ -47,6 +47,30 @@ export class LedgerService {
   }
 
   /**
+   * Amounts held back by withdrawal requests not yet paid out (PENDING or
+   * APPROVED), keyed by account id. They are still in the balance but the
+   * saver can't ask for them again.
+   */
+  async heldForWithdrawals(accountIds: string[], db: Db = this.prisma) {
+    const result = new Map<string, Prisma.Decimal>(
+      accountIds.map((id) => [id, Money.zero()]),
+    );
+    if (accountIds.length === 0) return result;
+    const sums = await db.withdrawalRequest.groupBy({
+      by: ['accountId'],
+      where: {
+        accountId: { in: accountIds },
+        status: { in: ['PENDING', 'APPROVED'] },
+      },
+      _sum: { amount: true },
+    });
+    for (const row of sums) {
+      result.set(row.accountId, row._sum.amount ?? Money.zero());
+    }
+    return result;
+  }
+
+  /**
    * Builds a unique, human-readable receipt number such as RC-20261220-7F3K9Q.
    * Collisions are caught by the unique index on receiptNumber.
    */

@@ -52,3 +52,36 @@ describe('AccountsService.history', () => {
     );
   });
 });
+
+describe('AccountsService.forOwner', () => {
+  it('shows the balance and what can still be withdrawn, with commas', async () => {
+    const prisma = {
+      account: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'acc-1',
+            accountNumber: 'UGX-000000001',
+            currencyCode: 'UGX',
+            status: 'ACTIVE',
+            currency: { decimalPlaces: 0 },
+          },
+        ]),
+      },
+    } as any;
+    const ledger = {
+      balances: vi
+        .fn()
+        .mockResolvedValue(new Map([['acc-1', new Prisma.Decimal('350000')]])),
+      heldForWithdrawals: vi
+        .fn()
+        .mockResolvedValue(new Map([['acc-1', new Prisma.Decimal('100000')]])),
+    } as any;
+    const [a] = await new AccountsService(prisma, ledger).forOwner('saver-1');
+    expect(a).toMatchObject({
+      balance: '350000',
+      balanceFormatted: '350,000',
+      available: '250000',
+      availableFormatted: '250,000',
+    });
+  });
+});

@@ -1,0 +1,565 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { toPage } from '../../common/dto/page-query.dto.js';
+import { Money } from '../../common/money/money.js';
+import type { AuthUser } from '../../common/types/auth-user.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import { CashInHandService } from '../cash-handovers/cash-in-hand.service.js';
+import { DevicesService } from '../devices/devices.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { LedgerService } from '../transactions/ledger.service.js';
+import type {
+  ListWithdrawalsQueryDto,
+  MyWithdrawalsQueryDto,
+  PayOutDto,
+  RequestWithdrawalDto,
+} from './dto/withdrawal.dto.js';
+
+type Db = Prisma.TransactionClient;
+
+/** Tries when a generated receipt number is already taken. */
+const MAX_RECEIPT_ATTEMPTS = 3;
+/** Requests not yet paid out; their amount is held back. */
+const OPEN = ['PENDING', 'APPROVED'] as const;
+
+const WITHDRAWAL_INCLUDE = {
+  account: { include: { currency: true } },
+  saver: {
+    select: {
+      id: true,
+      fullName: true,
+      phone: true,
+      saverProfile: { select: { customerNumber: true } },
+    },
+  },
+  reviewedBy: { select: { id: true, fullName: true } },
+  paidOutBy: { select: { id: true, fullName: true } },
+  ledgerEntry: { select: { receiptNumber: true } },
+} satisfies Prisma.WithdrawalRequestInclude;
+
+type WithdrawalWithLinks = Prisma.WithdrawalRequestGetPayload<{
+  include: typeof WITHDRAWAL_INCLUDE;
+}>;
+
+/**
+ * Withdrawals. A saver asks from the app; an Admin or the Super Admin
+ * approves it and records the payout, which posts the WITHDRAWAL debit to
+ * the ledger and tells the saver their new balance.
+ *
+ * - A request can't be for more than the saver can still ask for: the
+ *   balance minus requests not yet paid out.
+ * - The payout can't be for more than the balance at that moment.
+ * - Cash an Admin pays out comes out of their cash in hand, so they must
+ *   hold enough. A Super Admin's cash payouts are from the office.
+ */
+@Injectable()
+export class WithdrawalsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ledger: LedgerService,
+    private readonly cash: CashInHandService,
+    private readonly audit: AuditLogsService,
+    private readonly devices: DevicesService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  // ---------- saver ----------
+
+  async request(dto: RequestWithdrawalDto, saver: AuthUser) {
+    const amount = Money.of(dto.amount);
+    const id = await this.prisma.$transaction(async (tx) => {
+      // One request at a time per account, so two can't both pass the check.
+      await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${dto.accountId} FOR UPDATE`;
+      const account = await tx.account.findFirst({
+        where: { id: dto.accountId, ownerId: saver.id },
+        include: { currency: true },
+      });
+      if (!account) throw new NotFoundException('Account not found');
+      if (account.status !== 'ACTIVE') {
+        throw new BadRequestException(
+          `This account is ${account.status.toLowerCase()}`,
+        );
+      }
+      const { code, decimalPlaces: dp } = account.currency;
+      if (!Money.isValidAmount(amount, dp)) {
+        throw new BadRequestException(
+          dp === 0
+            ? `${code} amounts must be whole numbers above 0`
+            : `${code} amounts must be above 0 with at most ${dp} decimals`,
+        );
+      }
+      const available = await this.available(account.id, tx);
+      if (amount.greaterThan(available)) {
+        throw new BadRequestException(
+          available.greaterThan(0)
+            ? `You can withdraw at most ${code} ${Money.format(available, dp)}`
+            : 'There is nothing to withdraw from this account',
+        );
+      }
+
+      const request = await tx.withdrawalRequest.create({
+        data: {
+          saverId: saver.id,
+          accountId: account.id,
+          currencyCode: code,
+          amount,
+          saverNote: dto.note,
+        },
+      });
+      await this.audit.record(
+        {
+          actorId: saver.id,
+          action: 'withdrawal.request',
+          entityType: 'withdrawal_request',
+          entityId: request.id,
+          after: {
+            accountId: account.id,
+            currency: code,
+            amount: amount.toString(),
+            availableBefore: available.toString(),
+          },
+        },
+        tx,
+      );
+      return request.id;
+    });
+    return this.getMine(id, saver);
+  }
+
+  async listMine(query: MyWithdrawalsQueryDto, saver: AuthUser) {
+    return this.page({ saverId: saver.id, status: query.status }, query, true);
+  }
+
+  async getMine(id: string, saver: AuthUser) {
+    const w = await this.prisma.withdrawalRequest.findFirst({
+      where: { id, saverId: saver.id },
+      include: WITHDRAWAL_INCLUDE,
+    });
+    if (!w) throw new NotFoundException('Withdrawal not found');
+    return toView(w, true);
+  }
+
+  /** The saver calls off a request that hasn't been paid out. */
+  async cancel(id: string, saver: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      const w = await tx.withdrawalRequest.findFirst({
+        where: { id, saverId: saver.id },
+        select: { status: true },
+      });
+      if (!w) throw new NotFoundException('Withdrawal not found');
+      const { count } = await tx.withdrawalRequest.updateMany({
+        where: { id, status: { in: [...OPEN] } },
+        data: { status: 'CANCELLED', cancelledAt: new Date() },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          `This withdrawal is ${w.status.toLowerCase()} and can't be cancelled`,
+        );
+      }
+      await this.audit.record(
+        {
+          actorId: saver.id,
+          action: 'withdrawal.cancel',
+          entityType: 'withdrawal_request',
+          entityId: id,
+          before: { status: w.status },
+          after: { status: 'CANCELLED' },
+        },
+        tx,
+      );
+    });
+    return this.getMine(id, saver);
+  }
+
+  // ---------- staff ----------
+
+  /**
+   * Requests, newest first. Admins see every saver's for now; limiting them
+   * to their assigned savers comes with the assignments module.
+   */
+  async list(query: ListWithdrawalsQueryDto) {
+    return this.page(
+      {
+        status: query.status,
+        saverId: query.saverId,
+        paidOutById: query.paidOutById,
+        currencyCode: query.currency,
+        createdAt:
+          query.from || query.to
+            ? {
+                ...(query.from ? { gte: new Date(query.from) } : {}),
+                ...(query.to ? { lt: new Date(query.to) } : {}),
+              }
+            : undefined,
+      },
+      query,
+      false,
+    );
+  }
+
+  async get(id: string) {
+    const w = await this.prisma.withdrawalRequest.findUnique({
+      where: { id },
+      include: WITHDRAWAL_INCLUDE,
+    });
+    if (!w) throw new NotFoundException('Withdrawal not found');
+    return toView(w, false);
+  }
+
+  /** Agree to a request; it still has to be paid out. */
+  async approve(id: string, actor: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      const w = await this.load(tx, id);
+      await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${w.accountId} FOR UPDATE`;
+      // Other approved requests come first; pending ones don't block this.
+      const [balance, approved] = await Promise.all([
+        this.ledger.balance(w.accountId, tx),
+        tx.withdrawalRequest.aggregate({
+          where: {
+            accountId: w.accountId,
+            status: 'APPROVED',
+            id: { not: id },
+          },
+          _sum: { amount: true },
+        }),
+      ]);
+      const free = balance.minus(approved._sum.amount ?? Money.zero());
+      const dp = w.account.currency.decimalPlaces;
+      if (w.amount.greaterThan(free)) {
+        throw new BadRequestException(
+          `The account has ${w.currencyCode} ${Money.format(free, dp)} free for withdrawal; this request is for ${w.currencyCode} ${Money.format(w.amount, dp)}`,
+        );
+      }
+      await this.move(tx, w, ['PENDING'], {
+        status: 'APPROVED',
+        reviewedById: actor.id,
+        reviewedAt: new Date(),
+      });
+      await this.notifications.notify(
+        {
+          userId: w.saverId,
+          type: 'withdrawal_approved',
+          title: 'Withdrawal approved',
+          body: `Your withdrawal of ${w.currencyCode} ${Money.format(w.amount, dp)} was approved and will be paid out soon.`,
+          data: { withdrawalId: id, accountId: w.accountId },
+        },
+        tx,
+      );
+      await this.audit.record(
+        {
+          actorId: actor.id,
+          action: 'withdrawal.approve',
+          entityType: 'withdrawal_request',
+          entityId: id,
+          before: { status: w.status },
+          after: { status: 'APPROVED' },
+          deviceId: actor.deviceId,
+        },
+        tx,
+      );
+    });
+    return this.get(id);
+  }
+
+  async reject(id: string, reason: string, actor: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      const w = await this.load(tx, id);
+      await this.move(tx, w, [...OPEN], {
+        status: 'REJECTED',
+        rejectionReason: reason,
+        reviewedById: actor.id,
+        reviewedAt: new Date(),
+      });
+      await this.notifications.notify(
+        {
+          userId: w.saverId,
+          type: 'withdrawal_rejected',
+          title: 'Withdrawal not approved',
+          body: `Your withdrawal of ${w.currencyCode} ${Money.format(w.amount, w.account.currency.decimalPlaces)} was not approved. Reason: ${reason}`,
+          data: { withdrawalId: id, accountId: w.accountId },
+        },
+        tx,
+      );
+      await this.audit.record(
+        {
+          actorId: actor.id,
+          action: 'withdrawal.reject',
+          entityType: 'withdrawal_request',
+          entityId: id,
+          before: { status: w.status },
+          after: { status: 'REJECTED', reason },
+        },
+        tx,
+      );
+    });
+    return this.get(id);
+  }
+
+  /**
+   * Records that the money was handed over. Posts the WITHDRAWAL debit and
+   * tells the saver their new balance. A PENDING request is approved and
+   * paid in one step.
+   */
+  async payOut(id: string, dto: PayOutDto, actor: AuthUser) {
+    const fromCashInHand = dto.method === 'CASH' && actor.role === 'ADMIN';
+    if (fromCashInHand && !actor.deviceId) {
+      throw new ForbiddenException(
+        'Pay out cash from your registered phone or POS terminal',
+      );
+    }
+    if (dto.method === 'BANK' && !dto.reference) {
+      throw new BadRequestException(
+        'A bank transfer needs its reference (reference)',
+      );
+    }
+    if (dto.method === 'CASH' && dto.reference) {
+      throw new BadRequestException(
+        'A cash payout has no transfer reference; use method BANK for a transfer',
+      );
+    }
+
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.prisma.$transaction((tx) =>
+          this.payOutIn(tx, id, dto, actor, fromCashInHand),
+        );
+        return this.get(id);
+      } catch (e) {
+        // The generated receipt number was taken: try a new one.
+        if (!isUniqueViolation(e) || attempt >= MAX_RECEIPT_ATTEMPTS) throw e;
+      }
+    }
+  }
+
+  private async payOutIn(
+    tx: Db,
+    id: string,
+    dto: PayOutDto,
+    actor: AuthUser,
+    fromCashInHand: boolean,
+  ) {
+    if (actor.deviceId) {
+      await this.devices.assertUsable(actor.deviceId, actor.id, tx);
+    }
+    // The Admin first (as collections and handovers do), then the account.
+    if (fromCashInHand) {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR UPDATE`;
+    }
+    const w = await this.load(tx, id);
+    await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${w.accountId} FOR UPDATE`;
+    const cur = w.currencyCode;
+    const dp = w.account.currency.decimalPlaces;
+
+    if (w.account.status !== 'ACTIVE') {
+      throw new BadRequestException(
+        `This account is ${w.account.status.toLowerCase()}`,
+      );
+    }
+    const balance = await this.ledger.balance(w.accountId, tx);
+    if (w.amount.greaterThan(balance)) {
+      throw new BadRequestException(
+        `The balance is ${cur} ${Money.format(balance, dp)}; it can't pay out ${cur} ${Money.format(w.amount, dp)}`,
+      );
+    }
+    let heldBefore: Prisma.Decimal | undefined;
+    if (fromCashInHand) {
+      heldBefore = await this.cash.heldBy(actor.id, cur, tx);
+      if (w.amount.greaterThan(heldBefore)) {
+        throw new BadRequestException(
+          `You hold ${cur} ${Money.format(heldBefore, dp)}; you can't pay out ${cur} ${Money.format(w.amount, dp)}`,
+        );
+      }
+    }
+
+    const now = new Date();
+    const entry = await tx.ledgerEntry.create({
+      data: {
+        accountId: w.accountId,
+        type: 'WITHDRAWAL',
+        direction: 'DEBIT',
+        amount: w.amount,
+        status: 'APPROVED',
+        receiptNumber: LedgerService.receiptNumber('WD', now),
+        description:
+          dto.method === 'CASH'
+            ? 'Cash withdrawal'
+            : 'Withdrawal by bank transfer',
+        createdById: actor.id,
+        occurredAt: now,
+      },
+    });
+    const balanceAfter = balance.minus(w.amount);
+    await this.move(tx, w, [...OPEN], {
+      status: 'PAID',
+      // Paying a PENDING request approves it too.
+      ...(w.status === 'PENDING'
+        ? { reviewedById: actor.id, reviewedAt: now }
+        : {}),
+      payoutMethod: dto.method,
+      payoutReference: dto.reference,
+      paidOutById: actor.id,
+      paidOutAt: now,
+      fromCashInHand,
+      balanceAfter,
+      deviceId: actor.deviceId,
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+      ledgerEntryId: entry.id,
+    });
+
+    await this.notifications.notify(
+      {
+        userId: w.saverId,
+        type: 'withdrawal_paid',
+        title: 'Withdrawal paid',
+        body: `${cur} ${Money.format(w.amount, dp)} withdrawn. New balance: ${cur} ${Money.format(balanceAfter, dp)}. Receipt no. ${entry.receiptNumber}`,
+        data: { withdrawalId: id, accountId: w.accountId },
+      },
+      tx,
+    );
+    await this.audit.record(
+      {
+        actorId: actor.id,
+        action: 'withdrawal.pay',
+        entityType: 'withdrawal_request',
+        entityId: id,
+        before: { status: w.status },
+        after: {
+          status: 'PAID',
+          method: dto.method,
+          reference: dto.reference ?? null,
+          receiptNumber: entry.receiptNumber,
+          balanceAfter: balanceAfter.toString(),
+          fromCashInHand,
+          ...(heldBefore ? { heldBefore: heldBefore.toString() } : {}),
+        },
+        deviceId: actor.deviceId,
+        latitude: dto.latitude?.toString(),
+        longitude: dto.longitude?.toString(),
+      },
+      tx,
+    );
+  }
+
+  // ---------- helpers ----------
+
+  /** What the saver can still ask for: balance minus requests not yet paid out. */
+  async available(accountId: string, db: Db = this.prisma) {
+    const [balance, held] = await Promise.all([
+      this.ledger.balance(accountId, db),
+      this.ledger.heldForWithdrawals([accountId], db),
+    ]);
+    return balance.minus(held.get(accountId) ?? Money.zero());
+  }
+
+  private async load(tx: Db, id: string) {
+    const w = await tx.withdrawalRequest.findUnique({
+      where: { id },
+      include: { account: { include: { currency: true } } },
+    });
+    if (!w) throw new NotFoundException('Withdrawal not found');
+    return w;
+  }
+
+  /** Changes the status only if it is still one of `from`, so two reviewers can't both act. */
+  private async move(
+    tx: Db,
+    w: { id: string; status: string },
+    from: ('PENDING' | 'APPROVED')[],
+    data: Prisma.WithdrawalRequestUncheckedUpdateManyInput & {
+      status: 'APPROVED' | 'REJECTED' | 'PAID';
+    },
+  ) {
+    const { count } = await tx.withdrawalRequest.updateMany({
+      where: { id: w.id, status: { in: from } },
+      data,
+    });
+    if (count === 0) {
+      throw new ConflictException(
+        `This withdrawal is ${w.status.toLowerCase()}; it can't be ${data.status.toLowerCase()}`,
+      );
+    }
+  }
+
+  private async page(
+    where: Prisma.WithdrawalRequestWhereInput,
+    query: { cursor?: string; limit: number },
+    forSaver: boolean,
+  ) {
+    const rows = await this.prisma.withdrawalRequest.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      include: WITHDRAWAL_INCLUDE,
+    });
+    const page = toPage(rows, query.limit);
+    return {
+      nextCursor: page.nextCursor,
+      items: page.items.map((w) => toView(w, forSaver)),
+    };
+  }
+}
+
+/** Amounts plain and with commas. Savers don't get staff-only details (device, GPS). */
+function toView(w: WithdrawalWithLinks, forSaver: boolean) {
+  const dp = w.account.currency.decimalPlaces;
+  const paid = w.status === 'PAID';
+  return {
+    id: w.id,
+    status: w.status,
+    saver: forSaver
+      ? undefined
+      : {
+          id: w.saver.id,
+          fullName: w.saver.fullName,
+          phone: w.saver.phone,
+          customerNumber: w.saver.saverProfile?.customerNumber ?? null,
+        },
+    accountId: w.accountId,
+    accountNumber: w.account.accountNumber,
+    currency: w.currencyCode,
+    amount: Money.toApi(w.amount, dp),
+    amountFormatted: Money.format(w.amount, dp),
+    note: w.saverNote,
+    createdAt: w.createdAt,
+    reviewedBy: w.reviewedBy,
+    reviewedAt: w.reviewedAt,
+    rejectionReason: w.rejectionReason,
+    cancelledAt: w.cancelledAt,
+    payout: paid
+      ? {
+          method: w.payoutMethod,
+          reference: w.payoutReference,
+          receiptNumber: w.ledgerEntry?.receiptNumber ?? null,
+          paidOutBy: w.paidOutBy,
+          paidOutAt: w.paidOutAt,
+          balanceAfter: w.balanceAfter ? Money.toApi(w.balanceAfter, dp) : null,
+          balanceAfterFormatted: w.balanceAfter
+            ? Money.format(w.balanceAfter, dp)
+            : null,
+          ...(forSaver
+            ? {}
+            : {
+                fromCashInHand: w.fromCashInHand,
+                deviceId: w.deviceId,
+                latitude: w.latitude?.toString() ?? null,
+                longitude: w.longitude?.toString() ?? null,
+              }),
+        }
+      : null,
+  };
+}
+
+function isUniqueViolation(e: unknown): boolean {
+  return (
+    e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002'
+  );
+}

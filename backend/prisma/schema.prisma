@@ -64,10 +64,11 @@ enum EntryStatus {
 }
 
 enum WithdrawalStatus {
-  PENDING
-  APPROVED
-  PAID
+  PENDING // the saver asked; the amount is held back from what they can request
+  APPROVED // an Admin or the Super Admin agreed; waiting to be paid out
+  PAID // paid out: the WITHDRAWAL debit is in the ledger
   REJECTED
+  CANCELLED // the saver withdrew the request before it was paid
 }
 
 enum HandoverStatus {
@@ -135,23 +136,25 @@ model User {
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
 
-  createdBy          User?               @relation("UserCreatedBy", fields: [createdById], references: [id])
-  created            User[]              @relation("UserCreatedBy")
-  saverProfile       SaverProfile?       @relation("SaverUser")
-  accounts           Account[]
-  refreshTokens      RefreshToken[]
-  otpCodes           OtpCode[]
-  devices            Device[]            @relation("DeviceAgent")
-  deviceTokens       DeviceToken[]
-  notifications      Notification[]
-  auditLogs          AuditLog[]
-  collectionsMade    Collection[]        @relation("CollectionAgent")
-  collectionsAsSaver Collection[]        @relation("CollectionSaver")
-  withdrawalRequests WithdrawalRequest[] @relation("WithdrawalSaver")
-  cashHandovers      CashHandover[]      @relation("HandoverAgent")
-  assignmentsAsAgent AgentAssignment[]   @relation("AssignmentAgent")
-  assignmentsAsSaver AgentAssignment[]   @relation("AssignmentSaver")
-  dailySummaries     AgentDailySummary[] @relation("SummaryAgent")
+  createdBy           User?               @relation("UserCreatedBy", fields: [createdById], references: [id])
+  created             User[]              @relation("UserCreatedBy")
+  saverProfile        SaverProfile?       @relation("SaverUser")
+  accounts            Account[]
+  refreshTokens       RefreshToken[]
+  otpCodes            OtpCode[]
+  devices             Device[]            @relation("DeviceAgent")
+  deviceTokens        DeviceToken[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  collectionsMade     Collection[]        @relation("CollectionAgent")
+  collectionsAsSaver  Collection[]        @relation("CollectionSaver")
+  withdrawalRequests  WithdrawalRequest[] @relation("WithdrawalSaver")
+  withdrawalsReviewed WithdrawalRequest[] @relation("WithdrawalReviewer")
+  withdrawalsPaidOut  WithdrawalRequest[] @relation("WithdrawalPayer")
+  cashHandovers       CashHandover[]      @relation("HandoverAgent")
+  assignmentsAsAgent  AgentAssignment[]   @relation("AssignmentAgent")
+  assignmentsAsSaver  AgentAssignment[]   @relation("AssignmentSaver")
+  dailySummaries      AgentDailySummary[] @relation("SummaryAgent")
 
   @@index([role, status])
   @@map("users")
@@ -246,6 +249,7 @@ model Currency {
   saverProfiles    SaverProfile[]
   collectionLimits CollectionLimit[]
   collections      Collection[]
+  withdrawals      WithdrawalRequest[]
 
   @@map("currencies")
 }
@@ -445,27 +449,46 @@ model AgentAssignment {
 
 // ---------- Withdrawals ----------
 
+// A saver asks to withdraw from one of their accounts; an Admin or the Super
+// Admin approves it and records the payout, which posts the WITHDRAWAL debit.
+// PENDING and APPROVED requests are held back from what the saver can still
+// request. Cash an Admin pays out comes out of their cash in hand.
 model WithdrawalRequest {
   id              String           @id @default(uuid()) @db.Char(36)
   saverId         String           @db.Char(36)
   accountId       String           @db.Char(36)
+  currencyCode    String           @db.Char(3) // the account's, kept for cash-in-hand totals
   amount          Decimal          @db.Decimal(18, 2)
-  payoutMethod    PaymentMethod
-  payoutReference String?          @db.VarChar(100)
+  saverNote       String?          @db.VarChar(255) // e.g. school fees
   status          WithdrawalStatus @default(PENDING)
-  reviewedById    String?          @db.Char(36)
+  reviewedById    String?          @db.Char(36) // who approved or rejected it
   reviewedAt      DateTime?
+  rejectionReason String?          @db.VarChar(255)
+  cancelledAt     DateTime?
+  // Payout: set when PAID.
+  payoutMethod    PaymentMethod? // CASH in hand, or BANK transfer
+  payoutReference String?          @db.VarChar(100) // bank transfer reference
   paidOutById     String?          @db.Char(36)
   paidOutAt       DateTime?
-  rejectionReason String?          @db.VarChar(255)
+  fromCashInHand  Boolean          @default(false) // CASH paid by an Admin from the cash they hold
+  balanceAfter    Decimal?         @db.Decimal(18, 2) // printed on the payout receipt
+  deviceId        String?          @db.Char(36)
+  latitude        Decimal?         @db.Decimal(9, 6)
+  longitude       Decimal?         @db.Decimal(9, 6)
   ledgerEntryId   String?          @unique @db.Char(36)
   createdAt       DateTime         @default(now())
 
   saver       User         @relation("WithdrawalSaver", fields: [saverId], references: [id])
   account     Account      @relation(fields: [accountId], references: [id])
+  currency    Currency     @relation(fields: [currencyCode], references: [code])
+  reviewedBy  User?        @relation("WithdrawalReviewer", fields: [reviewedById], references: [id])
+  paidOutBy   User?        @relation("WithdrawalPayer", fields: [paidOutById], references: [id])
   ledgerEntry LedgerEntry? @relation(fields: [ledgerEntryId], references: [id])
 
   @@index([status, createdAt])
+  @@index([saverId, createdAt])
+  @@index([accountId, status])
+  @@index([paidOutById, currencyCode, paidOutAt])
   @@map("withdrawal_requests")
 }
 

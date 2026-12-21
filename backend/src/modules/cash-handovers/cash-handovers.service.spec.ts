@@ -40,6 +40,7 @@ function makePrisma() {
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
     collection: { groupBy: vi.fn() },
+    withdrawalRequest: { groupBy: vi.fn() },
     cashHandover: {
       groupBy: vi.fn(),
       create: vi.fn(),
@@ -80,9 +81,20 @@ function makePrisma() {
 /** Collections and handovers totals as the three groupBy calls return them. */
 function setTotals(
   prisma: any,
-  t: { collected?: any[]; handedOver?: any[]; unconfirmed?: any[] },
+  t: {
+    collected?: any[];
+    handedOver?: any[];
+    unconfirmed?: any[];
+    paidOut?: any[];
+  },
 ) {
   prisma.collection.groupBy.mockResolvedValue(t.collected ?? []);
+  prisma.withdrawalRequest.groupBy.mockResolvedValue(
+    (t.paidOut ?? []).map(({ agentId, ...g }: any) => ({
+      paidOutById: agentId,
+      ...g,
+    })),
+  );
   prisma.cashHandover.groupBy.mockImplementation(({ where }: any) =>
     Promise.resolve(
       where.status === 'SUBMITTED'
@@ -145,6 +157,22 @@ describe('CashInHandService', () => {
     expect((await service.heldBy('admin-1', 'UGX')).toString()).toBe('180000');
     setTotals(prisma, {});
     expect((await service.heldBy('admin-1', 'UGX')).isZero()).toBe(true);
+  });
+
+  it('takes off cash the Admin paid out for withdrawals', async () => {
+    setTotals(prisma, {
+      collected: [group('admin-1', 'UGX', '300000')],
+      handedOver: [group('admin-1', 'UGX', '120000')],
+      paidOut: [group('admin-1', 'UGX', '50000')],
+    });
+    expect((await service.heldBy('admin-1', 'UGX')).toString()).toBe('130000');
+    expect(
+      prisma.withdrawalRequest.groupBy.mock.calls[0][0].where,
+    ).toMatchObject({
+      paidOutById: 'admin-1',
+      status: 'PAID',
+      fromCashInHand: true,
+    });
   });
 
   it('gives an Admin only their own cash in hand, with commas', async () => {

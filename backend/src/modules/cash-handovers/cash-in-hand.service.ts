@@ -16,7 +16,13 @@ export interface CashTotals {
   handedOver: Prisma.Decimal;
   /** The part of handedOver the Super Admin hasn't confirmed yet. */
   awaitingConfirmation: Prisma.Decimal;
+  /** Withdrawals the Admin paid out in cash from what they hold. */
+  paidOut: Prisma.Decimal;
 }
+
+/** collected - handedOver - paidOut. */
+export const cashInHand = (t: CashTotals) =>
+  t.collected.minus(t.handedOver).minus(t.paidOut);
 
 export interface TotalsFilter {
   agentId?: string;
@@ -31,6 +37,7 @@ export interface TotalsFilter {
  * from the records every time, never stored:
  *
  *   cash in hand = collections (not rejected) - handovers (not flagged)
+ *                  - withdrawals the Admin paid out in cash
  */
 @Injectable()
 export class CashInHandService {
@@ -54,7 +61,7 @@ export class CashInHandService {
       handedOverAt: range,
     };
 
-    const [collected, handedOver, unconfirmed] = await Promise.all([
+    const [collected, handedOver, unconfirmed, paidOut] = await Promise.all([
       db.collection.groupBy({
         by: ['agentId', 'currencyCode'],
         where: {
@@ -75,6 +82,17 @@ export class CashInHandService {
         where: { ...handoverWhere, status: 'SUBMITTED' },
         _sum: { amount: true },
       }),
+      db.withdrawalRequest.groupBy({
+        by: ['paidOutById', 'currencyCode'],
+        where: {
+          paidOutById: filter.agentId ?? { not: null },
+          currencyCode: filter.currencyCode,
+          paidOutAt: range,
+          status: 'PAID',
+          fromCashInHand: true,
+        },
+        _sum: { amount: true },
+      }),
     ]);
 
     const rows = new Map<string, CashTotals>();
@@ -88,6 +106,7 @@ export class CashInHandService {
           collected: Money.zero(),
           handedOver: Money.zero(),
           awaitingConfirmation: Money.zero(),
+          paidOut: Money.zero(),
         };
         rows.set(key, r);
       }
@@ -103,6 +122,11 @@ export class CashInHandService {
       row(g.agentId, g.currencyCode).awaitingConfirmation =
         g._sum.amount ?? Money.zero();
     }
+    for (const g of paidOut) {
+      if (!g.paidOutById) continue;
+      row(g.paidOutById, g.currencyCode).paidOut =
+        g._sum.amount ?? Money.zero();
+    }
     return [...rows.values()];
   }
 
@@ -114,7 +138,7 @@ export class CashInHandService {
     at?: Date,
   ): Promise<Prisma.Decimal> {
     const [t] = await this.totals({ agentId, currencyCode, to: at }, db);
-    return t ? t.collected.minus(t.handedOver) : Money.zero();
+    return t ? cashInHand(t) : Money.zero();
   }
 
   /**
@@ -137,7 +161,6 @@ export class CashInHandService {
     return totals
       .map((t) => {
         const dp = currencies.get(t.currencyCode) ?? 2;
-        const held = t.collected.minus(t.handedOver);
         return {
           agent: { id: t.agentId, fullName: names.get(t.agentId) ?? null },
           currency: t.currencyCode,
@@ -146,7 +169,8 @@ export class CashInHandService {
               collected: t.collected,
               handedOver: t.handedOver,
               awaitingConfirmation: t.awaitingConfirmation,
-              cashInHand: held,
+              paidOut: t.paidOut,
+              cashInHand: cashInHand(t),
             },
             dp,
           ),

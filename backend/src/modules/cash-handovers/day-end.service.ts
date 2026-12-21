@@ -13,6 +13,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import {
   amounts,
+  cashInHand,
   CashInHandService,
   type CashTotals,
 } from './cash-in-hand.service.js';
@@ -153,12 +154,16 @@ export class DayEndService {
 
     const keys = new Set<string>();
     for (const t of activity) {
-      if (!t.collected.isZero() || !t.handedOver.isZero()) {
+      if (
+        !t.collected.isZero() ||
+        !t.handedOver.isZero() ||
+        !t.paidOut.isZero()
+      ) {
         keys.add(`${t.agentId}|${t.currencyCode}`);
       }
     }
     for (const t of closing) {
-      if (!t.collected.minus(t.handedOver).isZero()) {
+      if (!cashInHand(t).isZero()) {
         keys.add(`${t.agentId}|${t.currencyCode}`);
       }
     }
@@ -191,6 +196,7 @@ export class DayEndService {
           {
             collected: today?.collected ?? Money.zero(),
             handedOver: today?.handedOver ?? Money.zero(),
+            paidOut: today?.paidOut ?? Money.zero(),
             expected,
             declared,
             difference: declared ? declared.minus(expected) : null,
@@ -300,7 +306,7 @@ function held(totals: CashTotals[], agentId: string, currency: string) {
   const t = totals.find(
     (x) => x.agentId === agentId && x.currencyCode === currency,
   );
-  return t ? t.collected.minus(t.handedOver) : Money.zero();
+  return t ? cashInHand(t) : Money.zero();
 }
 
 /** A YYYY-MM-DD business date as the DATE column stores it. */

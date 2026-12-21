@@ -1,0 +1,105 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
+import { Roles } from '../../common/decorators/roles.decorator.js';
+import type { AuthUser } from '../../common/types/auth-user.js';
+import {
+  ListWithdrawalsQueryDto,
+  MyWithdrawalsQueryDto,
+  PayOutDto,
+  RejectWithdrawalDto,
+  RequestWithdrawalDto,
+} from './dto/withdrawal.dto.js';
+import { WithdrawalsService } from './withdrawals.service.js';
+
+const id = new ParseUUIDPipe();
+
+/** The saver's own requests. The saver always comes from the token. */
+@ApiTags('withdrawals')
+@ApiBearerAuth()
+@Roles('SAVER')
+@Controller('withdrawals/me')
+export class MyWithdrawalsController {
+  constructor(private readonly withdrawals: WithdrawalsService) {}
+
+  /** Ask to withdraw from one of your accounts. */
+  @Post()
+  request(@Body() dto: RequestWithdrawalDto, @CurrentUser() user: AuthUser) {
+    return this.withdrawals.request(dto, user);
+  }
+
+  @Get()
+  list(@Query() query: MyWithdrawalsQueryDto, @CurrentUser() user: AuthUser) {
+    return this.withdrawals.listMine(query, user);
+  }
+
+  @Get(':id')
+  get(@Param('id', id) withdrawalId: string, @CurrentUser() user: AuthUser) {
+    return this.withdrawals.getMine(withdrawalId, user);
+  }
+
+  /** Call off a request that hasn't been paid out. */
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@Param('id', id) withdrawalId: string, @CurrentUser() user: AuthUser) {
+    return this.withdrawals.cancel(withdrawalId, user);
+  }
+}
+
+@ApiTags('withdrawals')
+@ApiBearerAuth()
+@Roles('SUPER_ADMIN', 'ADMIN')
+@Controller('withdrawals')
+export class WithdrawalsController {
+  constructor(private readonly withdrawals: WithdrawalsService) {}
+
+  /** Requests, newest first; ?status=PENDING for the ones to review. */
+  @Get()
+  list(@Query() query: ListWithdrawalsQueryDto) {
+    return this.withdrawals.list(query);
+  }
+
+  @Get(':id')
+  get(@Param('id', id) withdrawalId: string) {
+    return this.withdrawals.get(withdrawalId);
+  }
+
+  @Post(':id/approve')
+  @HttpCode(200)
+  approve(
+    @Param('id', id) withdrawalId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.withdrawals.approve(withdrawalId, user);
+  }
+
+  @Post(':id/reject')
+  @HttpCode(200)
+  reject(
+    @Param('id', id) withdrawalId: string,
+    @Body() dto: RejectWithdrawalDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.withdrawals.reject(withdrawalId, dto.reason, user);
+  }
+
+  /** Record the payout: posts the debit and tells the saver. Approves a pending request too. */
+  @Post(':id/pay')
+  @HttpCode(200)
+  pay(
+    @Param('id', id) withdrawalId: string,
+    @Body() dto: PayOutDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.withdrawals.payOut(withdrawalId, dto, user);
+  }
+}

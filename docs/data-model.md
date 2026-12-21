@@ -60,12 +60,24 @@ row with an `agentId` overrides it for that Admin. A collection above either
 limit is saved with a PENDING ledger entry, which doesn't count until the
 Super Admin approves it.
 
+## Withdrawals
+
+`withdrawal_requests` runs PENDING → APPROVED → PAID, or REJECTED, or
+CANCELLED by the saver. Requests that are PENDING or APPROVED are held back
+from what the saver can still ask for, but stay in the balance. Paying out
+posts the WITHDRAWAL debit (`ledgerEntryId`) and keeps who paid, how
+(`payoutMethod`, `payoutReference`), the device and GPS, and the balance
+printed on the receipt (`balanceAfter`). `fromCashInHand` is true when an
+Admin paid cash from what they hold. `currencyCode` is copied from the
+account.
+
 ## Cash in hand
 
 An Admin's cash in hand per currency = their collections, except those
 whose ledger entry was rejected, minus their `cash_handovers`, except
 flagged ones (cash to the office, or banked into one of the
-`bank_accounts` with a deposit-slip reference). It is computed, not stored.
+`bank_accounts` with a deposit-slip reference), minus withdrawals they paid
+out in cash (`fromCashInHand`). It is computed, not stored.
 `collections.currencyCode` is copied from the account so this needs no
 join.
 
@@ -78,8 +90,6 @@ again).
 
 ## Not decided yet
 
-- Whether cash an Admin pays out for a withdrawal comes out of their cash
-  in hand. If so, cash in hand also subtracts those payouts.
 
 - Whether to add a cached balance column later for speed. If so it must be
   updated in the same transaction as the ledger entry and checked against the

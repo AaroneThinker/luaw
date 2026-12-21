@@ -314,6 +314,16 @@ describe('LUAW API (e2e)', () => {
         where: { agentId },
         select: { id: true },
       });
+      const withdrawals = await prisma.withdrawalRequest.findMany({
+        where: { saverId: { in: savers } },
+        select: { id: true },
+      });
+      await prisma.withdrawalRequest.deleteMany({
+        where: { saverId: { in: savers } },
+      });
+      await prisma.notification.deleteMany({
+        where: { userId: { in: savers } },
+      });
       const handovers = await prisma.cashHandover.findMany({
         where: { agentId },
         select: { id: true },
@@ -343,7 +353,7 @@ describe('LUAW API (e2e)', () => {
       await prisma.auditLog.deleteMany({
         where: {
           OR: [
-            { actorId: agentId },
+            { actorId: { in: ids } },
             {
               entityId: {
                 in: [
@@ -351,6 +361,7 @@ describe('LUAW API (e2e)', () => {
                   deviceId,
                   ...collections.map((c) => c.id),
                   ...handovers.map((h) => h.id),
+                  ...withdrawals.map((w) => w.id),
                   ...summaries.map((h) => h.id),
                   ...(bankAccountId ? [bankAccountId] : []),
                 ],
@@ -662,6 +673,140 @@ describe('LUAW API (e2e)', () => {
           .post('/day-end', {
             declared: [{ currencyCode: 'UGX', amount: String(expected) }],
           })
+          .expect(409);
+      });
+    });
+
+    describe('withdrawals', () => {
+      const saverPassword = 'saver-pass-123';
+      let saverToken: string;
+
+      const as = (token: string) => ({
+        get: (path: string) =>
+          request(app.getHttpServer())
+            .get(`/api/v1${path}`)
+            .set('Authorization', `Bearer ${token}`),
+        post: (path: string, body: object = {}) =>
+          request(app.getHttpServer())
+            .post(`/api/v1${path}`)
+            .set('Authorization', `Bearer ${token}`)
+            .send(body),
+      });
+      const myAccount = async () =>
+        (await as(saverToken).get('/accounts/me').expect(200)).body[0] as {
+          balance: string;
+          available: string;
+        };
+      const agentHeld = async () =>
+        Number(
+          (
+            (await as(agentToken).get('/cash-in-hand').expect(200)).body as {
+              currency: string;
+              cashInHand: string;
+            }[]
+          ).find((r) => r.currency === 'UGX')!.cashInHand,
+        );
+
+      beforeAll(async () => {
+        // The saver was registered in the field; give them a password to
+        // use the app.
+        const saverUser = await prisma.user.update({
+          where: { id: saverId },
+          data: { passwordHash: await bcrypt.hash(saverPassword, 4) },
+        });
+        saverToken = (
+          await request(app.getHttpServer())
+            .post('/api/v1/auth/login')
+            .send({ identifier: saverUser.username, password: saverPassword })
+            .expect(200)
+        ).body.accessToken;
+      });
+
+      it('lets a saver ask, an Admin approve and pay out cash', async () => {
+        const start = await myAccount();
+        const balance = Number(start.balance);
+        expect(start.available).toBe(start.balance);
+        const amount = Math.floor(balance / 2);
+
+        await as(saverToken)
+          .post('/withdrawals/me', { accountId, amount: String(balance + 1) })
+          .expect(400);
+        const asked = await as(saverToken)
+          .post('/withdrawals/me', {
+            accountId,
+            amount: String(amount),
+            note: 'School fees',
+          })
+          .expect(201);
+        expect(asked.body).toMatchObject({ status: 'PENDING', payout: null });
+
+        // Held back from what the saver can ask for, still in the balance.
+        const after = await myAccount();
+        expect(after.balance).toBe(start.balance);
+        expect(Number(after.available)).toBe(balance - amount);
+        const tooMuch = await as(saverToken)
+          .post('/withdrawals/me', {
+            accountId,
+            amount: String(balance - amount + 1),
+          })
+          .expect(400);
+        expect(tooMuch.body.message).toBe(
+          `You can withdraw at most UGX ${(balance - amount).toLocaleString('en-US')}`,
+        );
+
+        // Savers can't use the staff routes.
+        await as(saverToken).get('/withdrawals').expect(403);
+        const pending = await as(agentToken)
+          .get('/withdrawals?status=PENDING')
+          .expect(200);
+        expect(pending.body.items.map((w: { id: string }) => w.id)).toContain(
+          asked.body.id,
+        );
+
+        await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/approve`)
+          .expect(200);
+        const heldBefore = await agentHeld();
+        const paid = await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/pay`, {
+            method: 'CASH',
+            latitude: 0.35,
+            longitude: 32.58,
+          })
+          .expect(200);
+        expect(paid.body).toMatchObject({
+          status: 'PAID',
+          payout: {
+            method: 'CASH',
+            fromCashInHand: true,
+            receiptNumber: expect.stringMatching(/^WD-\d{8}-/),
+            balanceAfter: String(balance - amount),
+          },
+        });
+        await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/pay`, { method: 'CASH' })
+          .expect(409);
+
+        expect((await myAccount()).balance).toBe(String(balance - amount));
+        expect(await agentHeld()).toBe(heldBefore - amount);
+        const note = await prisma.notification.findFirst({
+          where: { userId: saverId, type: 'withdrawal_paid' },
+        });
+        expect(note?.body).toContain(
+          `UGX ${amount.toLocaleString('en-US')} withdrawn`,
+        );
+      });
+
+      it('lets a saver cancel a request before it is paid', async () => {
+        const asked = await as(saverToken)
+          .post('/withdrawals/me', { accountId, amount: '1000' })
+          .expect(201);
+        const cancelled = await as(saverToken)
+          .post(`/withdrawals/me/${asked.body.id}/cancel`)
+          .expect(200);
+        expect(cancelled.body.status).toBe('CANCELLED');
+        await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/approve`)
           .expect(409);
       });
     });

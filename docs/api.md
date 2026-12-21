@@ -26,7 +26,7 @@ production.
 | POST | `/auth/refresh` | public | `{ refreshToken }` → new token pair |
 | POST | `/auth/logout` | public | `{ refreshToken }` ends that login |
 | GET | `/auth/me` | any role | the signed-in user |
-| GET | `/accounts/me` | any role | own accounts and balances per currency |
+| GET | `/accounts/me` | any role | own accounts per currency: `balance`, and `available` (the balance minus withdrawal requests not yet paid out) |
 | GET | `/accounts/me/:accountId/transactions` | any role | own history for one account, newest first; `?limit=20&cursor=` (404 if the account isn't yours) |
 | GET | `/notifications/me` | any role | own inbox, newest first, with an `unread` count; `?limit=&cursor=` |
 | POST | `/notifications/me/:id/read` | any role | mark one read |
@@ -58,7 +58,7 @@ production.
 | GET | `/sync/savers` | Super Admin, Admin (on a device) | savers and accounts for offline search and card lookup; `?since=&cursor=&limit=` (up to 500) |
 | GET | `/sync/logs` | Super Admin, Admin | sync history; `?deviceId=&status=`, Super Admin also `&agentId=`; paged |
 | POST | `/devices/:id/enrollment-code` | Super Admin | `{ agentId? }` new setup code: re-link the device, bring a deactivated one back, or hand it to another Admin |
-| GET | `/cash-in-hand` | Super Admin, Admin | cash each Admin holds per currency: `collected`, `handedOver`, `awaitingConfirmation`, `cashInHand`; Super Admin `?agentId=`; Admins get their own |
+| GET | `/cash-in-hand` | Super Admin, Admin | cash each Admin holds per currency: `collected`, `handedOver`, `awaitingConfirmation`, `paidOut` (cash withdrawals they paid), `cashInHand`; Super Admin `?agentId=`; Admins get their own |
 | POST | `/cash-handovers` | Super Admin, Admin | `{ idempotencyKey, currencyCode, amount, method: CASH \| BANK, bankAccountId?, reference?, handedOverAt, latitude?, longitude? }`. See below |
 | GET | `/cash-handovers` | Super Admin, Admin | newest first; `?status=&currency=&from=&to=`, Super Admin also `&agentId=`; Admins only ever get their own; paged |
 | GET | `/cash-handovers/:id` | Super Admin, Admin | one handover (404 for another Admin's) |
@@ -71,6 +71,15 @@ production.
 | GET | `/bank-accounts` | Super Admin, Admin | accounts to bank cash into; `?currency=`; Admins see active ones only |
 | POST | `/bank-accounts` | Super Admin | `{ currencyCode, bankName, branch?, accountName, accountNumber }` |
 | PATCH | `/bank-accounts/:id` | Super Admin | change details, or `isActive: false` to hide it |
+| POST | `/withdrawals/me` | Saver | `{ accountId, amount, note? }` ask to withdraw; at most `available`. See below |
+| GET | `/withdrawals/me` | Saver | own requests, newest first; `?status=`; paged |
+| GET | `/withdrawals/me/:id` | Saver | one of own requests |
+| POST | `/withdrawals/me/:id/cancel` | Saver | call off a request not yet paid out |
+| GET | `/withdrawals` | Super Admin, Admin | newest first; `?status=&saverId=&paidOutById=&currency=&from=&to=`; paged |
+| GET | `/withdrawals/:id` | Super Admin, Admin | one request with the saver and payout details |
+| POST | `/withdrawals/:id/approve` | Super Admin, Admin | agree to a PENDING request; the saver is told |
+| POST | `/withdrawals/:id/reject` | Super Admin, Admin | `{ reason }` for a PENDING or APPROVED request; the saver is told why |
+| POST | `/withdrawals/:id/pay` | Super Admin, Admin | `{ method: CASH \| BANK, reference?, latitude?, longitude? }` record the payout; approves a PENDING request too |
 
 ## Registering savers
 
@@ -194,6 +203,7 @@ An Admin's cash in hand is worked out from the records every time, per
 currency:
 
     cash in hand = collections (not rejected) - handovers (not flagged)
+                   - withdrawals the Admin paid out in cash
 
 A collection waiting for approval counts: the Admin has the cash. A
 rejected one doesn't.
@@ -217,6 +227,32 @@ at the end of that business day (`BUSINESS_TIMEZONE`) as `expected`, and
 declaration, for example because a collection synced late. The Super Admin
 reconciles each row (final) or flags it.
 
+## Withdrawals
+
+1. The saver asks in the app (`POST /withdrawals/me`). The amount can't be
+   more than `available` on `/accounts/me`: the balance minus their other
+   requests not yet paid out (PENDING or APPROVED). The request doesn't
+   change the balance.
+2. An Admin or the Super Admin approves it (or rejects it with a reason).
+   Approving checks the balance still covers it after other approved
+   requests. The saver can cancel until it is paid.
+3. Whoever hands over the money records the payout (`POST .../pay`). This
+   posts the WITHDRAWAL debit to the ledger, saves the new balance for the
+   receipt (`WD-...` receipt number) and tells the saver: "UGX 100,000
+   withdrawn. New balance: UGX 250,000. Receipt no. WD-...". It can't be
+   for more than the balance at that moment.
+
+Payout methods:
+
+- **CASH by an Admin** comes out of the Admin's cash in hand. They must
+  hold enough, and must be on their registered device. Device and GPS are
+  saved.
+- **CASH by the Super Admin** is paid from the office and doesn't touch
+  cash in hand.
+- **BANK** is a transfer and needs its `reference`.
+
+A paid withdrawal can't be undone here; corrections are reversals (next).
+
 ## Self-service ("me") endpoints
 
 Routes under `/accounts/me` and `/notifications/me` serve the saver web portal
@@ -229,5 +265,6 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 ## Next
 
 Monthly PDF statements for savers, SMS OTP and photo uploads for savers, push and SMS
-receipts, reversal requests, withdrawals, PIN/biometric unlock for Admins, notifications,
+receipts, reversal requests, withdrawal requests made by an Admin for a saver without the app, OTP check at payout,
+PIN/biometric unlock for Admins, notifications,
 reports.

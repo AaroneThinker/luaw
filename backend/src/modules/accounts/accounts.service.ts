@@ -18,10 +18,16 @@ export class AccountsService {
       include: { currency: true },
       orderBy: { createdAt: 'asc' },
     });
-    const balances = await this.ledger.balances(accounts.map((a) => a.id));
+    const ids = accounts.map((a) => a.id);
+    const [balances, held] = await Promise.all([
+      this.ledger.balances(ids),
+      this.ledger.heldForWithdrawals(ids),
+    ]);
 
     return accounts.map((a) => {
       const balance = balances.get(a.id) ?? Money.zero();
+      // What the saver can still ask to withdraw.
+      const available = balance.minus(held.get(a.id) ?? Money.zero());
       return {
         id: a.id,
         accountNumber: a.accountNumber,
@@ -29,6 +35,8 @@ export class AccountsService {
         status: a.status,
         balance: Money.toApi(balance, a.currency.decimalPlaces),
         balanceFormatted: Money.format(balance, a.currency.decimalPlaces),
+        available: Money.toApi(available, a.currency.decimalPlaces),
+        availableFormatted: Money.format(available, a.currency.decimalPlaces),
       };
     });
   }
