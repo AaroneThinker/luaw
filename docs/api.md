@@ -90,6 +90,16 @@ production.
 | POST | `/withdrawals/:id/approve` | Super Admin, Admin | agree to a PENDING request; the saver is told |
 | POST | `/withdrawals/:id/reject` | Super Admin, Admin | `{ reason }` for a PENDING or APPROVED request; the saver is told why |
 | POST | `/withdrawals/:id/pay` | Super Admin, Admin | `{ method: CASH \| BANK, reference?, latitude?, longitude? }` record the payout; approves a PENDING request too |
+| GET | `/reports/me/accounts/:accountId/statement` | any role | own monthly statement: `?month=YYYY-MM` (this month by default); opening balance, every approved entry with the running balance, closing balance (404 if the account isn't yours) |
+| GET | `/reports/me/accounts/:accountId/statement/pdf` | any role | the same as a PDF download. 20 a minute |
+| GET | `/reports/accounts/:accountId/statement` | Super Admin, Admin | any saver's monthly statement; `?month=`. `/pdf` on the end for the PDF |
+| GET | `/reports/savings-totals` | Super Admin | per currency: total savings, accounts per status, `heldForWithdrawals`, `cashWithAdmins`; savers per status. `?date=YYYY-MM-DD` for the end of a past day |
+| GET | `/reports/pending-approvals` | Super Admin, Admin | what is waiting, with counts and the oldest item's date. Admins get saver sign-ups and withdrawals; the Super Admin also gets collections above a limit, reversals, handovers and end-of-day reviews |
+| GET | `/reports/activity` | Super Admin, Admin | collections and withdrawals paid out per currency and day, every day listed; `?from=&to=&currencyCode=`, Super Admin also `&agentId=`; Admins get their own. Up to 366 days |
+| GET | `/reports/agents` | Super Admin | per Admin and currency: collections, amount waiting for approval, savers served, withdrawals paid out, cash in hand now; `?from=&to=&currencyCode=` |
+| GET | `/reports/reconciliation` | Super Admin, Admin | end-of-day shortages and overages per Admin and currency, the days that didn't balance or were flagged, and flagged handovers; `?from=&to=&currencyCode=&status=`, Super Admin also `&agentId=` |
+| GET | `/reports/collection-map` | Super Admin, Admin | collections with GPS, newest first, for a map; `?from=&to=&currencyCode=&limit=` (up to 5,000 points, 92 days), Super Admin also `&agentId=` |
+| GET | `/audit-logs` | Super Admin | the audit trail, newest first; `?actorId=&action=&entityType=&entityId=&from=&to=`; `action=withdrawal.` matches every withdrawal action; paged with a string cursor |
 
 ## Registering savers
 
@@ -283,18 +293,51 @@ Payout methods:
 
 A paid withdrawal can't be undone here; corrections are reversals (next).
 
+## Reports
+
+Reports are worked out from the records each time; nothing is stored. Dates
+are business days in `BUSINESS_TIMEZONE` (Africa/Kampala by default), from
+local midnight to local midnight. `from` and `to` are `YYYY-MM-DD` and both
+are included; left out, a report covers the last 30 days up to today.
+Admins only ever get their own figures: the cash they collected, the
+withdrawals they paid out and their own end-of-day differences.
+
+- **Collections** count unless rejected. Ones still waiting for approval
+  count too (the cash was taken) and are also shown as `pendingCollections`.
+- **Activity** gives each currency its own series, since currencies can't
+  be added together. Every day of the range is listed, zero when nothing
+  happened, ready for a chart. `net` is collections minus withdrawals.
+- **Savings totals** add up every account's ledger balance per currency.
+  `heldForWithdrawals` (asked for, not yet paid) and `cashWithAdmins`
+  (collected, not yet handed over) are parts of that balance, not extra.
+- **Reconciliation** covers the days Admins declared. Days nobody declared
+  are on `/day-end` as `NOT_SUBMITTED`.
+
+### Statements
+
+A statement covers one account for one calendar month: the opening
+balance, each approved entry with the running balance, money in, money out
+and the closing balance. Entries waiting for approval or rejected aren't on
+it, as they aren't in the balance. For the month still running, `partial`
+is true and the closing balance is the balance so far.
+
+`/statement/pdf` returns the same as an A4 PDF (`Content-Disposition:
+attachment`), headed with `ORGANISATION_NAME`. A month that hasn't started
+is refused (400).
+
 ## Self-service ("me") endpoints
 
-Routes under `/accounts/me` and `/notifications/me` serve the saver web portal
-and the mobile app. They take the user from the token and include the owner
-in every database query, so there is no way to ask for someone else's data.
+Routes under `/accounts/me`, `/notifications/me`, `/withdrawals/me` and
+`/reports/me` serve the saver web portal and the mobile app. They take the
+user from the token and include the owner in every database query, so there
+is no way to ask for someone else's data.
 
 Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 `nextCursor` back as `?cursor=` for the next page.
 
 ## Next
 
-Monthly PDF statements for savers, SMS OTP and photo uploads for savers, push and SMS
-receipts, reversal requests, withdrawal requests made by an Admin for a saver without the app, OTP check at payout,
-PIN/biometric unlock for Admins, notifications,
-reports.
+SMS OTP and photo uploads for savers, push and SMS receipts, reversal
+requests, withdrawal requests made by an Admin for a saver without the app,
+OTP check at payout, PIN/biometric unlock for Admins, notifications,
+statements emailed or sent each month on a schedule.

@@ -13,6 +13,18 @@ import { configureApp } from '../src/app.setup.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
+/** Collects a binary response (a PDF) into a Buffer. */
+const binary = (
+  res: request.Response,
+  done: (err: Error | null, body: Buffer) => void,
+) => {
+  // At this point superagent hands over the raw response stream.
+  const stream = res as unknown as NodeJS.ReadableStream;
+  const chunks: Buffer[] = [];
+  stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+  stream.on('end', () => done(null, Buffer.concat(chunks)));
+};
+
 describe('LUAW API (e2e)', () => {
   let app: INestApplication<App>;
   const username = process.env.SEED_SUPER_ADMIN_USERNAME ?? 'superadmin';
@@ -1103,6 +1115,44 @@ describe('LUAW API (e2e)', () => {
       expect((await get('/notifications/me').expect(200)).body.unread).toBe(0);
     });
 
+    it('builds own monthly statement from approved entries', async () => {
+      const res = await get(
+        `/reports/me/accounts/${accountId}/statement`,
+      ).expect(200);
+      expect(res.body).toMatchObject({
+        partial: true,
+        openingBalance: '0',
+        moneyIn: '350000',
+        moneyOut: '50000',
+        closingBalance: '300000',
+        closingBalanceFormatted: '300,000',
+        account: { id: accountId, currency: 'UGX' },
+      });
+      // The pending entry isn't on it.
+      expect(res.body.lines).toHaveLength(2);
+    });
+
+    it('downloads own statement as a PDF', async () => {
+      const res = await get(`/reports/me/accounts/${accountId}/statement/pdf`)
+        .buffer(true)
+        .parse(binary)
+        .expect(200);
+      expect(res.headers['content-type']).toBe('application/pdf');
+      expect(res.headers['content-disposition']).toContain(
+        `statement-A${suffix}-`,
+      );
+      expect((res.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    });
+
+    it("can't get another saver's statement", () =>
+      get(`/reports/me/accounts/${otherAccountId}/statement`).expect(404));
+
+    it("can't use staff reports or the audit log", async () => {
+      await get(`/reports/accounts/${accountId}/statement`).expect(403);
+      await get('/reports/activity').expect(403);
+      await get('/audit-logs').expect(403);
+    });
+
     it("can't use the savers admin routes", () => get('/savers').expect(403));
 
     it("can't use Super Admin routes", () =>
@@ -1116,5 +1166,181 @@ describe('LUAW API (e2e)', () => {
           decimalPlaces: 0,
         })
         .expect(403));
+  });
+  describe('reports', () => {
+    const suffix = randomUUID().slice(0, 8);
+    const adminPassword = 'report-pass-123';
+    let prisma: PrismaService;
+    let superToken: string;
+    let adminToken: string;
+    let adminId: string;
+    let saverId: string;
+    let accountId: string;
+
+    beforeAll(async () => {
+      prisma = app.get(PrismaService);
+      superToken = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ identifier: username, password })
+          .expect(200)
+      ).body.accessToken;
+      adminId = (
+        await prisma.user.create({
+          data: {
+            role: 'ADMIN',
+            fullName: `Report Admin ${suffix}`,
+            username: `radmin${suffix}`,
+            phone: `+4${suffix}`,
+            passwordHash: await bcrypt.hash(adminPassword, 4),
+          },
+        })
+      ).id;
+      adminToken = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ identifier: `radmin${suffix}`, password: adminPassword })
+          .expect(200)
+      ).body.accessToken;
+      saverId = (
+        await prisma.user.create({
+          data: {
+            role: 'SAVER',
+            fullName: `Report Saver ${suffix}`,
+            username: `rsaver${suffix}`,
+            phone: `+5${suffix}`,
+            passwordHash: 'x',
+          },
+        })
+      ).id;
+      accountId = (
+        await prisma.account.create({
+          data: {
+            ownerId: saverId,
+            currencyCode: 'UGX',
+            accountNumber: `R${suffix}`,
+          },
+        })
+      ).id;
+      await prisma.ledgerEntry.create({
+        data: {
+          accountId,
+          type: 'COLLECTION',
+          direction: 'CREDIT',
+          amount: '75000',
+          receiptNumber: `T-${randomUUID().slice(0, 12)}`,
+          createdById: adminId,
+        },
+      });
+    });
+
+    afterAll(async () => {
+      await prisma.ledgerEntry.deleteMany({ where: { accountId } });
+      await prisma.account.deleteMany({ where: { id: accountId } });
+      await prisma.auditLog.deleteMany({
+        where: { actorId: { in: [adminId, saverId] } },
+      });
+      await prisma.refreshToken.deleteMany({ where: { userId: adminId } });
+      await prisma.user.deleteMany({
+        where: { id: { in: [adminId, saverId] } },
+      });
+    });
+
+    const as = (token: string, path: string) =>
+      request(app.getHttpServer())
+        .get(`/api/v1${path}`)
+        .set('Authorization', `Bearer ${token}`);
+
+    it('gives the Super Admin savings totals per currency', async () => {
+      const res = await as(superToken, '/reports/savings-totals').expect(200);
+      const ugx = res.body.currencies.find(
+        (c: { currency: string }) => c.currency === 'UGX',
+      );
+      expect(ugx.accounts.total).toBeGreaterThanOrEqual(1);
+      expect(typeof ugx.balance).toBe('string');
+      expect(ugx).toHaveProperty('balanceFormatted');
+      await as(adminToken, '/reports/savings-totals').expect(403);
+    });
+
+    it('lists what is waiting for approval, by role', async () => {
+      const sa = await as(superToken, '/reports/pending-approvals').expect(200);
+      expect(sa.body.items).toHaveLength(7);
+      const ad = await as(adminToken, '/reports/pending-approvals').expect(200);
+      expect(ad.body.items).toHaveLength(3);
+    });
+
+    it('reports activity per day, an Admin only their own', async () => {
+      const sa = await as(
+        superToken,
+        '/reports/activity?currencyCode=UGX',
+      ).expect(200);
+      expect(sa.body.currencies[0].days).toHaveLength(30);
+      const ad = await as(
+        adminToken,
+        `/reports/activity?agentId=${randomUUID()}`,
+      ).expect(200);
+      expect(ad.body.agentId).toBe(adminId);
+    });
+
+    it('refuses bad ranges', async () => {
+      await as(
+        superToken,
+        '/reports/activity?from=2026-12-05&to=2026-12-01',
+      ).expect(400);
+      await as(superToken, '/reports/activity?from=2026-13-01').expect(400);
+      await as(
+        superToken,
+        '/reports/collection-map?from=2026-01-01&to=2026-12-01',
+      ).expect(400);
+    });
+
+    it('lists every Admin for the Super Admin', async () => {
+      const res = await as(superToken, '/reports/agents').expect(200);
+      expect(
+        res.body.agents.find(
+          (a: { agent: { id: string } }) => a.agent.id === adminId,
+        ),
+      ).toMatchObject({ currencies: [] });
+      await as(adminToken, '/reports/agents').expect(403);
+    });
+
+    it('reports reconciliation and the collection map', async () => {
+      await as(superToken, '/reports/reconciliation').expect(200);
+      const own = await as(adminToken, '/reports/reconciliation').expect(200);
+      expect(own.body.agentId).toBe(adminId);
+      const map = await as(superToken, '/reports/collection-map').expect(200);
+      expect(Array.isArray(map.body.points)).toBe(true);
+    });
+
+    it("gives staff any saver's statement", async () => {
+      const res = await as(
+        adminToken,
+        `/reports/accounts/${accountId}/statement`,
+      ).expect(200);
+      expect(res.body.closingBalanceFormatted).toBe('75,000');
+      await as(superToken, `/reports/accounts/${accountId}/statement/pdf`)
+        .buffer(true)
+        .parse(binary)
+        .expect(200)
+        .expect('Content-Type', 'application/pdf');
+      await as(
+        superToken,
+        `/reports/accounts/${accountId}/statement?month=2999-01`,
+      ).expect(400);
+    });
+
+    it('lets only the Super Admin read the audit log', async () => {
+      const res = await as(superToken, '/audit-logs?limit=5').expect(200);
+      expect(res.body.items.length).toBeLessThanOrEqual(5);
+      for (const item of res.body.items) expect(typeof item.id).toBe('string');
+      const logins = await as(
+        superToken,
+        `/audit-logs?action=auth.&actorId=${adminId}`,
+      ).expect(200);
+      for (const item of logins.body.items) {
+        expect(item.action.startsWith('auth.')).toBe(true);
+      }
+      await as(adminToken, '/audit-logs').expect(403);
+    });
   });
 });

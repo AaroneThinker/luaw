@@ -41,7 +41,7 @@ src/
     ├── currencies/     # list, create, update (Super Admin)                     ✔
     ├── accounts/       # own balances and transaction history (/accounts/me)     ✔
     ├── transactions/   # LedgerService: balances are always computed            ✔
-    ├── audit-logs/     # AuditLogsService.record()                              ✔
+    ├── audit-logs/     # AuditLogsService.record(); the trail for the Super Admin ✔
     ├── notifications/  # own inbox (/notifications/me); push and SMS next        ✔
     ├── health/                                                                  ✔
     ├── savers/         # registration (field, web, self), approval, search, cards ✔
@@ -51,7 +51,7 @@ src/
     ├── cash-handovers/ # cash in hand, handovers, end-of-day count, bank accounts ✔
     ├── withdrawals/    # saver requests, approval, payout (cash or bank)       ✔
     ├── users/          # staff accounts: add, edit, suspend, deactivate; passwords ✔
-    └── reports/                                               (empty, next)
+    └── reports/        # totals, approvals, activity, per Admin, map, statements ✔
 ```
 
 ## Rules for new code

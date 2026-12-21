@@ -60,6 +60,11 @@ export class EnvironmentVariables {
   /** Where the business day starts and ends (daily limits, end-of-day summaries). */
   @IsTimeZone()
   BUSINESS_TIMEZONE = 'Africa/Kampala';
+
+  /** Printed at the top of saver statements. */
+  @IsString()
+  @MinLength(1)
+  ORGANISATION_NAME = 'LUAW Savings';
 }
 
 export function validateEnv(config: Record<string, unknown>) {
