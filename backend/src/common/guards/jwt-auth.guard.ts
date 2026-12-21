@@ -14,7 +14,8 @@ import type { AccessTokenPayload, AuthUser } from '../types/auth-user.js';
 /**
  * Global guard: every route needs a valid Bearer access token unless it is
  * marked @Public(). The user is loaded from the database on each request, so
- * a suspended user or a role change takes effect straight away.
+ * a suspended user or a role change takes effect straight away. A session
+ * opened on a registered device ends as soon as that device is deactivated.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -54,7 +55,22 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Account is not active');
     }
 
-    request.user = { id: user.id, role: user.role, username: user.username };
+    if (payload.did) {
+      const device = await this.prisma.device.findFirst({
+        where: { id: payload.did, agentId: user.id, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!device) {
+        throw new UnauthorizedException('This device has been deactivated');
+      }
+    }
+
+    request.user = {
+      id: user.id,
+      role: user.role,
+      username: user.username,
+      deviceId: payload.did,
+    };
     return true;
   }
 }

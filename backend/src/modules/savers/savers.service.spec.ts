@@ -16,7 +16,14 @@ vi.mock('bcrypt', () => ({
   compare: vi.fn(),
 }));
 
-const admin: AuthUser = { id: 'admin-1', role: 'ADMIN', username: 'agent' };
+const DEVICE = 'd0a1b2c3-0000-4000-8000-000000000001';
+/** An Admin logged in on their registered device. */
+const admin: AuthUser = {
+  id: 'admin-1',
+  role: 'ADMIN',
+  username: 'agent',
+  deviceId: DEVICE,
+};
 
 const uniqueViolation = () =>
   new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
@@ -49,7 +56,7 @@ describe('SaversService', () => {
     prisma,
     accounts,
     audit,
-    new DevicesService(prisma),
+    new DevicesService(prisma, audit),
     new NotificationsService(prisma),
   );
 
@@ -58,7 +65,6 @@ describe('SaversService', () => {
     phone: '+256700123456',
     currencies: ['UGX', 'USD'],
     idempotencyKey: '7d9f8a52-1d3e-4c1b-9a6e-1f2b3c4d5e6f',
-    deviceId: 'd0a1b2c3-0000-4000-8000-000000000001',
     latitude: 0.3476,
     longitude: 32.5825,
     registeredAt: '2026-12-21T09:15:00Z',
@@ -111,7 +117,7 @@ describe('SaversService', () => {
         registeredById: 'admin-1',
         approvedById: 'admin-1',
         idempotencyKey: fieldRegistration.idempotencyKey,
-        deviceId: fieldRegistration.deviceId,
+        deviceId: DEVICE,
         preferredCurrencyCode: 'UGX',
         registeredAt: new Date('2026-12-21T09:15:00Z'),
       });
@@ -135,7 +141,7 @@ describe('SaversService', () => {
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({
           action: 'saver.register',
-          deviceId: fieldRegistration.deviceId,
+          deviceId: DEVICE,
           latitude: '0.3476',
           longitude: '32.5825',
         }),
@@ -176,7 +182,7 @@ describe('SaversService', () => {
       expect(prisma.device.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            id: fieldRegistration.deviceId,
+            id: DEVICE,
             agentId: 'admin-1',
             status: 'ACTIVE',
           },

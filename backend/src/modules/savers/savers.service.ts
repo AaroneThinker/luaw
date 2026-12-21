@@ -77,7 +77,9 @@ export class SaversService {
     }
 
     const preferred = await this.checkCurrencies(dto);
-    if (dto.deviceId) await this.devices.assertUsable(dto.deviceId, actor.id);
+    if (actor.deviceId) {
+      await this.devices.assertUsable(actor.deviceId, actor.id);
+    }
     // Admin-registered savers get no password yet: they set one with an SMS
     // code (forgot password) before their first login. This hash matches nothing.
     const passwordHash = await bcrypt.hash(
@@ -109,7 +111,7 @@ export class SaversService {
               latitude: dto.latitude,
               longitude: dto.longitude,
               idempotencyKey: dto.idempotencyKey,
-              deviceId: dto.deviceId,
+              deviceId: actor.deviceId,
               registeredAt: dto.registeredAt
                 ? new Date(dto.registeredAt)
                 : undefined,
@@ -125,7 +127,7 @@ export class SaversService {
           entityType: 'user',
           entityId: user.id,
           after: this.auditDetails(dto, numbers.customerNumber),
-          deviceId: dto.deviceId,
+          deviceId: actor.deviceId,
           latitude: dto.latitude?.toString(),
           longitude: dto.longitude?.toString(),
         },

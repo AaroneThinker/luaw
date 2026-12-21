@@ -24,7 +24,10 @@ const trim = ({ value }: { value: unknown }) =>
 const upper = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toUpperCase() : value;
 
-/** Cash an Admin has just picked up from a saver. */
+/**
+ * Cash an Admin has just picked up from a saver. The device is the one the
+ * Admin logged in on; it isn't sent here.
+ */
 export class RecordCollectionDto {
   @ApiProperty({
     description:
@@ -47,14 +50,6 @@ export class RecordCollectionDto {
   })
   @IsISO8601({ strict: true })
   collectedAt: string;
-
-  @ApiPropertyOptional({
-    description:
-      "Registered phone or POS terminal. When sent, it must be the Admin's own active device.",
-  })
-  @IsOptional()
-  @IsUUID()
-  deviceId?: string;
 
   @ApiPropertyOptional({ example: 0.3476 })
   @IsOptional()

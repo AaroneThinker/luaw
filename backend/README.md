@@ -46,7 +46,7 @@ src/
     ├── health/                                                                  ✔
     ├── savers/         # registration (field, web, self), approval, search, cards ✔
     ├── collections/    # record cash, receipts, limits and approval              ✔
-    ├── devices/        # DevicesService: field work only from the Admin's device ✔
+    ├── devices/        # register, link with a setup code, deactivate lost ones   ✔
     ├── users/  cash-handovers/
     └── withdrawals/  assignments/  sync/  reports/                   (empty, next)
 ```

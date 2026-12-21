@@ -215,7 +215,11 @@ describe('LUAW API (e2e)', () => {
     let prisma: PrismaService;
     let superToken: string;
     let agentToken: string;
+    let agentRefresh: string;
+    let webToken: string;
     let agentId: string;
+    let deviceId: string;
+    let deviceSecret: string;
     let saverId: string;
     let accountId: string;
 
@@ -238,11 +242,39 @@ describe('LUAW API (e2e)', () => {
           },
         })
       ).id;
-      const agentLogin = await request(app.getHttpServer())
+      // A login without a device, as on the web portal.
+      webToken = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ identifier: `agent${suffix}`, password: agentPassword })
+          .expect(200)
+      ).body.accessToken;
+
+      // The Super Admin registers a POS terminal; the Admin links it by
+      // logging in on it with the setup code.
+      const registered = await request(app.getHttpServer())
+        .post('/api/v1/devices')
+        .set('Authorization', `Bearer ${superToken}`)
+        .send({
+          agentId,
+          type: 'POS_TERMINAL',
+          serialNumber: `TEST-${suffix}`,
+          vendor: 'Sunmi',
+        })
+        .expect(201);
+      const linked = await request(app.getHttpServer())
         .post('/api/v1/auth/login')
-        .send({ identifier: `agent${suffix}`, password: agentPassword })
+        .send({
+          identifier: `agent${suffix}`,
+          password: agentPassword,
+          enrollmentCode: registered.body.enrollmentCode,
+        })
         .expect(200);
-      agentToken = agentLogin.body.accessToken;
+      deviceId = linked.body.device.id;
+      deviceSecret = linked.body.device.secret;
+      expect(deviceId).toBe(registered.body.id);
+      agentToken = linked.body.accessToken;
+      agentRefresh = linked.body.refreshToken;
 
       const saver = await request(app.getHttpServer())
         .post('/api/v1/savers')
@@ -278,13 +310,19 @@ describe('LUAW API (e2e)', () => {
       await prisma.collection.deleteMany({ where: { accountId } });
       await prisma.ledgerEntry.deleteMany({ where: { accountId } });
       await prisma.collectionLimit.deleteMany({ where: { agentId } });
+      await prisma.refreshToken.deleteMany({ where: { userId: agentId } });
+      await prisma.device.deleteMany({ where: { agentId } });
       await prisma.account.deleteMany({ where: { ownerId: saverId } });
       await prisma.saverProfile.deleteMany({ where: { userId: saverId } });
       await prisma.auditLog.deleteMany({
         where: {
           OR: [
             { actorId: agentId },
-            { entityId: { in: [...ids, ...collections.map((c) => c.id)] } },
+            {
+              entityId: {
+                in: [...ids, deviceId, ...collections.map((c) => c.id)],
+              },
+            },
             {
               entityType: 'collection_limit',
               after: { path: '$.agentId', equals: agentId },
@@ -368,6 +406,60 @@ describe('LUAW API (e2e)', () => {
           (c: { agent: { id: string } }) => c.agent.id === agentId,
         ),
       ).toBe(true);
+    });
+
+    it('refuses collections from a login without a registered device', () =>
+      collect(webToken, { amount: '1000' }).expect(403));
+
+    it('uses a setup code only once, and checks the device secret', async () => {
+      const login = (extra: object) =>
+        request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({
+            identifier: `agent${suffix}`,
+            password: agentPassword,
+            ...extra,
+          });
+      await login({ deviceId, deviceSecret }).expect(200);
+      await login({ deviceId, deviceSecret: 'x'.repeat(43) }).expect(401);
+    });
+
+    it('locks a lost device out at once', async () => {
+      await request(app.getHttpServer())
+        .post(`/api/v1/devices/${deviceId}/deactivate`)
+        .set('Authorization', `Bearer ${agentToken}`)
+        .send({ reason: 'Lost in the field' })
+        .expect(200);
+
+      // The access token from that device stops working straight away...
+      await request(app.getHttpServer())
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${agentToken}`)
+        .expect(401);
+      // ...its session can't be renewed...
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: agentRefresh })
+        .expect(401);
+      // ...and it can't log in again.
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({
+          identifier: `agent${suffix}`,
+          password: agentPassword,
+          deviceId,
+          deviceSecret,
+        })
+        .expect(401);
+
+      const device = await request(app.getHttpServer())
+        .get(`/api/v1/devices/${deviceId}`)
+        .set('Authorization', `Bearer ${superToken}`)
+        .expect(200);
+      expect(device.body).toMatchObject({
+        status: 'DEACTIVATED',
+        deactivationReason: 'Lost in the field',
+      });
     });
   });
 

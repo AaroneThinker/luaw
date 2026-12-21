@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -79,6 +80,11 @@ export class CollectionsService {
    * and nothing is saved twice.
    */
   async record(dto: RecordCollectionDto, actor: AuthUser) {
+    if (actor.role === 'ADMIN' && !actor.deviceId) {
+      throw new ForbiddenException(
+        'Record collections from your registered phone or POS terminal',
+      );
+    }
     const repeat = await this.findRepeat(dto, actor);
     if (repeat) return repeat;
 
@@ -137,8 +143,8 @@ export class CollectionsService {
           : `${account.currencyCode} amounts must be above 0 with at most ${account.currency.decimalPlaces} decimals`,
       );
     }
-    if (dto.deviceId) {
-      await this.devices.assertUsable(dto.deviceId, actor.id, tx);
+    if (actor.deviceId) {
+      await this.devices.assertUsable(actor.deviceId, actor.id, tx);
     }
 
     const breach = await this.checkLimits(
@@ -177,7 +183,7 @@ export class CollectionsService {
         amount,
         balanceAfter: balance,
         ledgerEntryId: entry.id,
-        deviceId: dto.deviceId,
+        deviceId: actor.deviceId,
         latitude: dto.latitude,
         longitude: dto.longitude,
         collectedAt,
@@ -219,7 +225,7 @@ export class CollectionsService {
           receiptNumber: entry.receiptNumber,
           ...(breach ? { limitExceeded: breach } : {}),
         },
-        deviceId: dto.deviceId,
+        deviceId: actor.deviceId,
         latitude: dto.latitude?.toString(),
         longitude: dto.longitude?.toString(),
       },

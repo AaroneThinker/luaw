@@ -464,18 +464,30 @@ model WithdrawalRequest {
 // ---------- Devices, sync, notifications ----------
 
 // Phones and smart POS terminals registered to Admins.
+//
+// Linking a device: the Super Admin registers it and gets a one-time setup
+// code; the Admin logs in on the device once with that code, and the server
+// gives the device a secret it keeps in secure storage. Later logins from the
+// device send its id and secret. Only hashes of the code and secret are stored.
 model Device {
-  id             String       @id @default(uuid()) @db.Char(36)
-  agentId        String       @db.Char(36)
-  type           DeviceType
-  serialNumber   String       @unique @db.VarChar(100)
-  vendor         String?      @db.VarChar(50) // e.g. Sunmi, PAX
-  model          String?      @db.VarChar(50)
-  status         DeviceStatus @default(ACTIVE)
-  registeredById String       @db.Char(36)
-  lastSeenAt     DateTime?
-  deactivatedAt  DateTime?
-  createdAt      DateTime     @default(now())
+  id                  String       @id @default(uuid()) @db.Char(36)
+  agentId             String       @db.Char(36)
+  type                DeviceType
+  serialNumber        String       @unique @db.VarChar(100)
+  vendor              String?      @db.VarChar(50) // e.g. Sunmi, PAX
+  model               String?      @db.VarChar(50)
+  label               String?      @db.VarChar(100) // e.g. "Kawempe terminal 3"
+  status              DeviceStatus @default(ACTIVE)
+  registeredById      String       @db.Char(36)
+  enrollmentCodeHash  String?      @unique @db.Char(64) // SHA-256 of the one-time setup code
+  enrollmentExpiresAt DateTime?
+  secretHash          String?      @db.Char(64) // SHA-256 of the device secret
+  enrolledAt          DateTime?
+  lastSeenAt          DateTime?
+  deactivatedAt       DateTime?
+  deactivatedById     String?      @db.Char(36)
+  deactivationReason  String?      @db.VarChar(255)
+  createdAt           DateTime     @default(now())
 
   agent              User           @relation("DeviceAgent", fields: [agentId], references: [id])
   collections        Collection[]

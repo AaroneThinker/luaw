@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -6,6 +10,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { AccessTokenPayload } from '../../common/types/auth-user.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import { DevicesService } from '../devices/devices.service.js';
 import type { LoginDto } from './dto/login.dto.js';
 
 export const BCRYPT_ROUNDS = 12;
@@ -20,6 +25,11 @@ export interface TokenPair {
   tokenType: 'Bearer';
 }
 
+export interface LoginResult extends TokenPair {
+  /** Only on the login that links a new device: keep the secret in secure storage. */
+  device?: { id: string; secret: string };
+}
+
 const hashToken = (token: string) =>
   createHash('sha256').update(token).digest('hex');
 
@@ -30,10 +40,15 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly audit: AuditLogsService,
+    private readonly devices: DevicesService,
   ) {}
 
-  /** Log in with username + password or email + password. */
-  async login(dto: LoginDto, ipAddress?: string): Promise<TokenPair> {
+  /**
+   * Log in with username + password or email + password. Staff on a phone
+   * or POS terminal also send the device: its setup code the first time,
+   * then its id and secret.
+   */
+  async login(dto: LoginDto, ipAddress?: string): Promise<LoginResult> {
     const identifier = dto.identifier.trim();
     const user = await this.prisma.user.findFirst({
       where: identifier.includes('@')
@@ -73,6 +88,46 @@ export class AuthService {
       );
     }
 
+    // The password was right, so a device problem doesn't count as a
+    // failed attempt; it is audited instead.
+    let linked: { deviceId: string; secret: string } | undefined;
+    let deviceId: string | undefined;
+    if (dto.enrollmentCode || dto.deviceId) {
+      if (user.role === 'SAVER') {
+        throw new BadRequestException(
+          'Only staff log in with a registered device',
+        );
+      }
+      if (dto.enrollmentCode && dto.deviceId) {
+        throw new BadRequestException(
+          'Send either a setup code or a device id, not both',
+        );
+      }
+      try {
+        if (dto.enrollmentCode) {
+          linked = await this.devices.enroll(dto.enrollmentCode, user.id);
+          deviceId = linked.deviceId;
+        } else {
+          await this.devices.verifyLogin(
+            dto.deviceId!,
+            dto.deviceSecret ?? '',
+            user.id,
+          );
+          deviceId = dto.deviceId;
+        }
+      } catch (e) {
+        await this.audit.record({
+          actorId: user.id,
+          action: 'auth.device_refused',
+          entityType: 'user',
+          entityId: user.id,
+          ipAddress,
+          deviceId: dto.deviceId,
+        });
+        throw e;
+      }
+    }
+
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
@@ -83,14 +138,17 @@ export class AuthService {
     });
     await this.audit.record({
       actorId: user.id,
-      action: 'auth.login',
+      action: linked ? 'auth.login_device_linked' : 'auth.login',
       entityType: 'user',
       entityId: user.id,
       ipAddress,
-      deviceId: dto.deviceId,
+      deviceId,
     });
 
-    return this.issueTokens(user.id, randomUUID(), dto.deviceId);
+    const tokens = await this.issueTokens(user.id, randomUUID(), deviceId);
+    return linked
+      ? { ...tokens, device: { id: linked.deviceId, secret: linked.secret } }
+      : tokens;
   }
 
   /**
@@ -118,6 +176,14 @@ export class AuthService {
     if (stored.user.status !== 'ACTIVE') {
       await this.revokeFamily(stored.familyId);
       throw new UnauthorizedException('Account is not active');
+    }
+
+    if (
+      stored.deviceId &&
+      !(await this.devices.isActiveFor(stored.deviceId, stored.userId))
+    ) {
+      await this.revokeFamily(stored.familyId);
+      throw new UnauthorizedException('This device has been deactivated');
     }
 
     // Conditional update so two concurrent refreshes can't both succeed.
@@ -196,7 +262,9 @@ export class AuthService {
     familyId: string,
     deviceId?: string,
   ): Promise<TokenPair> {
-    const payload: AccessTokenPayload = { sub: userId };
+    const payload: AccessTokenPayload = deviceId
+      ? { sub: userId, did: deviceId }
+      : { sub: userId };
     const accessToken = await this.jwt.signAsync(payload);
 
     const refreshToken = randomBytes(48).toString('base64url');

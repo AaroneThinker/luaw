@@ -11,7 +11,13 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { CollectionsService } from './collections.service.js';
 
 const D = (v: string) => new Prisma.Decimal(v);
-const admin: AuthUser = { id: 'admin-1', role: 'ADMIN', username: 'agent' };
+/** An Admin logged in on their registered device. */
+const admin: AuthUser = {
+  id: 'admin-1',
+  role: 'ADMIN',
+  username: 'agent',
+  deviceId: 'device-1',
+};
 const superAdmin: AuthUser = {
   id: 'super-1',
   role: 'SUPER_ADMIN',
@@ -55,7 +61,7 @@ describe('CollectionsService', () => {
     prisma,
     ledger,
     audit,
-    new DevicesService(prisma),
+    new DevicesService(prisma, audit),
     new NotificationsService(prisma),
     config,
   );
@@ -66,7 +72,6 @@ describe('CollectionsService', () => {
     accountId: 'acc-1',
     amount: '50000',
     collectedAt: recentTime(),
-    deviceId: 'device-1',
     latitude: 0.3476,
     longitude: 32.5825,
     ...overrides,
@@ -245,7 +250,26 @@ describe('CollectionsService', () => {
       expect(prisma.ledgerEntry.create).not.toHaveBeenCalled();
     });
 
-    it("refuses a device that is not this Admin's", async () => {
+    it('makes Admins record collections from a registered device', async () => {
+      await expect(
+        service.record(request(), { ...admin, deviceId: undefined }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('takes the device from the session, never from the request', async () => {
+      await service.record(request(), admin);
+      expect(prisma.device.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'device-1', agentId: 'admin-1', status: 'ACTIVE' },
+        }),
+      );
+      expect(prisma.collection.create.mock.calls[0][0].data.deviceId).toBe(
+        'device-1',
+      );
+    });
+
+    it('refuses a device that was deactivated since login', async () => {
       prisma.device.updateMany.mockResolvedValue({ count: 0 });
       await expect(service.record(request(), admin)).rejects.toThrow(
         ForbiddenException,
@@ -322,7 +346,7 @@ describe('CollectionsService', () => {
     });
 
     it("doesn't limit the Super Admin", async () => {
-      await service.record(request({ deviceId: undefined }), superAdmin);
+      await service.record(request(), superAdmin);
       expect(prisma.collectionLimit.findMany).not.toHaveBeenCalled();
       expect(createdEntry().status).toBe('APPROVED');
     });

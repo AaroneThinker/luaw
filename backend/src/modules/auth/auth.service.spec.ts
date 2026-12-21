@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service.js';
@@ -22,7 +22,12 @@ function makeUser(overrides: Record<string, unknown> = {}) {
 describe('AuthService', () => {
   let prisma: any;
   let audit: any;
+  let devices: any;
   let service: AuthService;
+  const jwt = new JwtService({
+    secret: 'x'.repeat(32),
+    signOptions: { expiresIn: '15m' },
+  });
   const config = { get: (_key: string, fallback: unknown) => fallback } as any;
 
   beforeEach(() => {
@@ -35,15 +40,12 @@ describe('AuthService', () => {
       },
     };
     audit = { record: vi.fn() };
-    service = new AuthService(
-      prisma,
-      new JwtService({
-        secret: 'x'.repeat(32),
-        signOptions: { expiresIn: '15m' },
-      }),
-      config,
-      audit,
-    );
+    devices = {
+      enroll: vi.fn(),
+      verifyLogin: vi.fn(),
+      isActiveFor: vi.fn(),
+    };
+    service = new AuthService(prisma, jwt, config, audit, devices);
   });
 
   it('logs in with a username, case-insensitively', async () => {
@@ -129,6 +131,93 @@ describe('AuthService', () => {
     expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
       where: { familyId: 'fam-1', revokedAt: null },
       data: { revokedAt: expect.any(Date) },
+    });
+  });
+
+  describe('logging in on a device', () => {
+    const agent = () => makeUser({ id: 'agent-1', role: 'ADMIN' });
+    const login = (extra: object) =>
+      service.login({
+        identifier: 'jane',
+        password: 'right-password',
+        ...extra,
+      });
+
+    it('links a new device with a setup code and returns its secret once', async () => {
+      prisma.user.findFirst.mockResolvedValue(agent());
+      devices.enroll.mockResolvedValue({ deviceId: 'dev-1', secret: 's3cret' });
+
+      const result = await login({ enrollmentCode: 'K7MQ2XPA' });
+
+      expect(devices.enroll).toHaveBeenCalledWith('K7MQ2XPA', 'agent-1');
+      expect(result.device).toEqual({ id: 'dev-1', secret: 's3cret' });
+      expect(jwt.decode(result.accessToken).did).toBe('dev-1');
+      expect(prisma.refreshToken.create.mock.calls[0][0].data.deviceId).toBe(
+        'dev-1',
+      );
+    });
+
+    it('checks the device id and secret on later logins', async () => {
+      prisma.user.findFirst.mockResolvedValue(agent());
+      const result = await login({
+        deviceId: 'dev-1',
+        deviceSecret: 's3cret-from-secure-storage',
+      });
+      expect(devices.verifyLogin).toHaveBeenCalledWith(
+        'dev-1',
+        's3cret-from-secure-storage',
+        'agent-1',
+      );
+      expect(result.device).toBeUndefined();
+      expect(jwt.decode(result.accessToken).did).toBe('dev-1');
+    });
+
+    it('audits a refused device without counting a failed password attempt', async () => {
+      prisma.user.findFirst.mockResolvedValue(agent());
+      devices.verifyLogin.mockRejectedValue(
+        new UnauthorizedException('This device is not registered to you'),
+      );
+      await expect(
+        login({ deviceId: 'dev-1', deviceSecret: 'x'.repeat(30) }),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'auth.device_refused' }),
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+    });
+
+    it("doesn't take devices from savers", async () => {
+      prisma.user.findFirst.mockResolvedValue(makeUser());
+      await expect(login({ enrollmentCode: 'K7MQ2XPA' })).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(devices.enroll).not.toHaveBeenCalled();
+    });
+
+    it('leaves the device out of a login without one (the web portal)', async () => {
+      prisma.user.findFirst.mockResolvedValue(agent());
+      const result = await login({});
+      expect(jwt.decode(result.accessToken).did).toBeUndefined();
+    });
+
+    it('ends the session on refresh once the device is deactivated', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        id: 't1',
+        familyId: 'fam-1',
+        userId: 'agent-1',
+        deviceId: 'dev-1',
+        usedAt: null,
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { status: 'ACTIVE' },
+      });
+      devices.isActiveFor.mockResolvedValue(false);
+      await expect(service.refresh('token')).rejects.toThrow(/deactivated/);
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { familyId: 'fam-1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
     });
   });
 });

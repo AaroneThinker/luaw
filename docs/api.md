@@ -22,7 +22,7 @@ production.
 | Method | Path | Who | What |
 | --- | --- | --- | --- |
 | GET | `/health` | public | API and database status |
-| POST | `/auth/login` | public | `{ identifier, password, deviceId? }`; identifier is username or email. Locks after 5 failed attempts for 15 min |
+| POST | `/auth/login` | public | `{ identifier, password }`; identifier is username or email. Staff on a phone or POS terminal add `enrollmentCode` the first time, then `deviceId` + `deviceSecret` (see Devices below). Locks after 5 failed attempts for 15 min |
 | POST | `/auth/refresh` | public | `{ refreshToken }` → new token pair |
 | POST | `/auth/logout` | public | `{ refreshToken }` ends that login |
 | GET | `/auth/me` | any role | the signed-in user |
@@ -50,6 +50,11 @@ production.
 | POST | `/collections/:id/reject` | Super Admin | `{ reason }`; it never counts, and the saver is told why |
 | GET | `/collections/limits` | Super Admin, Admin | limits per currency (Admins see the ones that apply to them) |
 | PUT | `/collections/limits` | Super Admin | `{ currencyCode, agentId?, perTxnMax, perDayMax }`; no `agentId` sets the default for every Admin |
+| POST | `/devices` | Super Admin | `{ agentId, type, serialNumber, vendor?, model?, label? }` registers a phone or POS terminal; returns a one-time `enrollmentCode`, shown only now |
+| GET | `/devices` | Super Admin, Admin | `?agentId=&status=&type=`; Admins only ever get their own; paged |
+| GET | `/devices/:id` | Super Admin, Admin | one device (404 for another Admin's) |
+| POST | `/devices/:id/deactivate` | Super Admin, Admin | `{ reason }`; locks the device out at once. Admins can report their own as lost |
+| POST | `/devices/:id/enrollment-code` | Super Admin | `{ agentId? }` new setup code: re-link the device, bring a deactivated one back, or hand it to another Admin |
 
 ## Registering savers
 
@@ -58,8 +63,8 @@ production.
 customer number if left out), `email`, `nationalId`, `nextOfKinName`,
 `nextOfKinPhone`, `nextOfKinRelationship`, `preferredCurrency`, `area`,
 `nfcCardUid`. Field registrations also send `idempotencyKey` (UUID made on the
-device), `deviceId` (must be the Admin's own active device, else 403),
-`latitude`, `longitude` and `registeredAt` (time on the device).
+device), `latitude`, `longitude` and `registeredAt` (time on the device). The
+device saved with the registration is the one the Admin logged in on.
 
 - Sending the same `idempotencyKey` again returns the saver already saved, so
   the offline queue can retry safely. Another Admin's key is a 409.
@@ -75,7 +80,9 @@ device), `deviceId` (must be the Admin's own active device, else 403),
 `POST /collections` body: `idempotencyKey` (UUID made on the device),
 `accountId` (the saver's account in the currency collected), `amount` (a
 plain string: `"50000"`, `"12.50"`, no commas), `collectedAt` (time on the
-device), and `deviceId`, `latitude`, `longitude` from the field.
+device), and `latitude`, `longitude` from the field. The device is the one
+the Admin logged in on: **Admins must log in on a registered device to record
+collections** (403 otherwise). Super Admins may record without one.
 
 In one transaction it posts a COLLECTION credit to the ledger, saves the
 collection with its GPS and device, adds a notification for the saver
@@ -99,6 +106,30 @@ Admin, time and place.
 - **Reprints** (`GET /collections/:id`) show the same balance as the
   original receipt (`balanceAfter`), not today's.
 
+## Devices
+
+Admins work in the field on registered phones and POS terminals.
+
+1. The Super Admin registers the device (`POST /devices`) and gets an
+   8-character setup code, valid for 24 hours, shown only once.
+2. On the device, the Admin logs in with `enrollmentCode` added. The
+   response includes `device: { id, secret }`, **only this once**. The app
+   keeps both in secure storage (`flutter_secure_storage`).
+3. Every later login from the device sends `deviceId` and `deviceSecret`.
+
+The access token then carries the device. Every request checks the device
+is still active, so deactivating a lost device (`POST /devices/:id/deactivate`)
+locks it out at once: its tokens stop working, its sessions can't be
+renewed and it can't log in. A new setup code brings it back (and voids the
+old secret).
+
+Logins without a device (the web portal) work as before, but can't record
+collections for an Admin. Savers never send device details (400).
+
+Only SHA-256 hashes of setup codes and secrets are stored. A refused device
+login is audited (`auth.device_refused`) but doesn't count towards the
+password lockout.
+
 ## Self-service ("me") endpoints
 
 Routes under `/accounts/me` and `/notifications/me` serve the saver web portal
@@ -111,5 +142,5 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 ## Next
 
 Monthly PDF statements for savers, SMS OTP and photo uploads for savers, push and SMS
-receipts, the offline `/sync` endpoint, reversal requests, withdrawals, cash handovers, devices, notifications,
+receipts, the offline `/sync` endpoint, reversal requests, withdrawals, cash handovers, PIN/biometric unlock for Admins, notifications,
 reports.

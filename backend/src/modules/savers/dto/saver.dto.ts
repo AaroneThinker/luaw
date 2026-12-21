@@ -122,7 +122,8 @@ export class SaverDetailsDto {
 /**
  * An Admin or Super Admin registers a saver, from the web portal or in the
  * field. The saver is active straight away. Field registrations send the
- * idempotency key, device, GPS and the time on the device.
+ * idempotency key, GPS and the time on the device; the device is the one
+ * the Admin logged in on.
  */
 export class CreateSaverDto extends SaverDetailsDto {
   @ApiPropertyOptional({
@@ -158,11 +159,6 @@ export class CreateSaverDto extends SaverDetailsDto {
   @IsOptional()
   @IsUUID()
   idempotencyKey?: string;
-
-  @ApiPropertyOptional({ description: 'Registered phone or POS terminal' })
-  @IsOptional()
-  @IsUUID()
-  deviceId?: string;
 
   @ApiPropertyOptional({ example: 0.3476 })
   @IsOptional()
