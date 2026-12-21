@@ -54,6 +54,9 @@ production.
 | GET | `/devices` | Super Admin, Admin | `?agentId=&status=&type=`; Admins only ever get their own; paged |
 | GET | `/devices/:id` | Super Admin, Admin | one device (404 for another Admin's) |
 | POST | `/devices/:id/deactivate` | Super Admin, Admin | `{ reason }`; locks the device out at once. Admins can report their own as lost |
+| POST | `/sync` | Super Admin, Admin (on a device) | send the offline queue: `{ items: [{ type, idempotencyKey, data }] }`, at most 100. See below |
+| GET | `/sync/savers` | Super Admin, Admin (on a device) | savers and accounts for offline search and card lookup; `?since=&cursor=&limit=` (up to 500) |
+| GET | `/sync/logs` | Super Admin, Admin | sync history; `?deviceId=&status=`, Super Admin also `&agentId=`; paged |
 | POST | `/devices/:id/enrollment-code` | Super Admin | `{ agentId? }` new setup code: re-link the device, bring a deactivated one back, or hand it to another Admin |
 
 ## Registering savers
@@ -130,6 +133,48 @@ Only SHA-256 hashes of setup codes and secrets are stored. A refused device
 login is audited (`auth.device_refused`) but doesn't count towards the
 password lockout.
 
+## Offline sync
+
+With no network, the app saves registrations and collections on the device
+("Pending sync") and sends them with `POST /sync` when it reconnects, from a
+device session. Items are processed **in order, each on its own**; one bad
+item doesn't stop the others.
+
+```json
+{ "items": [
+  { "type": "saver_registration", "idempotencyKey": "<uuid>", "data": { ...body of POST /savers } },
+  { "type": "collection", "idempotencyKey": "<uuid>",
+    "data": { "saverKey": "<the registration's uuid>", "currency": "UGX",
+              "amount": "20000", "collectedAt": "...", "latitude": 0.35, "longitude": 32.58 } }
+] }
+```
+
+A collection names its account with `accountId`, or, for a saver registered
+offline whose account id the device never got, with `saverKey` (the
+registration's `idempotencyKey`) and `currency`. Put the registration
+first. The `idempotencyKey` of each item is used as the record's key;
+don't repeat it inside `data`.
+
+The response (always 200 for a valid batch) has counts, `serverTime`, and
+a result per item:
+
+| `status` | Meaning | The app should |
+| --- | --- | --- |
+| `ACCEPTED` | Saved now; `result` is the saver or the receipt | remove it from the queue |
+| `DUPLICATE` | Saved by an earlier sync; same `result` | remove it from the queue |
+| `REJECTED` | Can't be saved as it is; `error` says why (same rules as online) | show it to the Admin; don't resend unchanged |
+| `RETRY` | Not saved this time: server trouble, or its registration hasn't arrived | keep it and send it again |
+
+A collection whose registration was rejected is rejected too. Everything
+except `RETRY` is recorded in `sync_logs` with the device and Admin.
+
+`GET /sync/savers` gives the device savers (including deactivated ones, so
+it can drop them) with their customer number, QR and NFC codes, and
+accounts, but no balances, which would be stale offline. `registrationKey`
+matches a saver the device registered offline. Page with `nextCursor`; keep
+the first page's `serverTime` and pass it as `since` next time to get only
+what changed.
+
 ## Self-service ("me") endpoints
 
 Routes under `/accounts/me` and `/notifications/me` serve the saver web portal
@@ -142,5 +187,5 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 ## Next
 
 Monthly PDF statements for savers, SMS OTP and photo uploads for savers, push and SMS
-receipts, the offline `/sync` endpoint, reversal requests, withdrawals, cash handovers, PIN/biometric unlock for Admins, notifications,
+receipts, reversal requests, withdrawals, cash handovers, PIN/biometric unlock for Admins, notifications,
 reports.

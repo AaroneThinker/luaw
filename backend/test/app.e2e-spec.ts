@@ -302,18 +302,29 @@ describe('LUAW API (e2e)', () => {
     });
 
     afterAll(async () => {
-      const ids = [agentId, saverId];
-      const collections = await prisma.collection.findMany({
-        where: { accountId },
-        select: { id: true, ledgerEntryId: true },
+      // Savers made here: the one from beforeAll and any synced offline.
+      const synced = await prisma.saverProfile.findMany({
+        where: { registeredById: agentId },
+        select: { userId: true },
       });
-      await prisma.collection.deleteMany({ where: { accountId } });
-      await prisma.ledgerEntry.deleteMany({ where: { accountId } });
+      const savers = [saverId, ...synced.map((p) => p.userId)];
+      const ids = [agentId, ...savers];
+      const collections = await prisma.collection.findMany({
+        where: { agentId },
+        select: { id: true },
+      });
+      await prisma.collection.deleteMany({ where: { agentId } });
+      await prisma.ledgerEntry.deleteMany({
+        where: { account: { ownerId: { in: savers } } },
+      });
       await prisma.collectionLimit.deleteMany({ where: { agentId } });
+      await prisma.syncLog.deleteMany({ where: { agentId } });
       await prisma.refreshToken.deleteMany({ where: { userId: agentId } });
+      await prisma.account.deleteMany({ where: { ownerId: { in: savers } } });
+      await prisma.saverProfile.deleteMany({
+        where: { userId: { in: savers } },
+      });
       await prisma.device.deleteMany({ where: { agentId } });
-      await prisma.account.deleteMany({ where: { ownerId: saverId } });
-      await prisma.saverProfile.deleteMany({ where: { userId: saverId } });
       await prisma.auditLog.deleteMany({
         where: {
           OR: [
@@ -422,6 +433,80 @@ describe('LUAW API (e2e)', () => {
           });
       await login({ deviceId, deviceSecret }).expect(200);
       await login({ deviceId, deviceSecret: 'x'.repeat(43) }).expect(401);
+    });
+
+    it('syncs an offline queue: a new saver and a collection for them, safely resent', async () => {
+      const startedAt = new Date(Date.now() - 5_000).toISOString();
+      const regKey = randomUUID();
+      const items = [
+        {
+          type: 'saver_registration',
+          idempotencyKey: regKey,
+          data: {
+            fullName: `Offline Saver ${suffix}`,
+            phone: `+256${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
+            currencies: ['UGX'],
+            latitude: 0.3476,
+            longitude: 32.5825,
+            registeredAt: new Date().toISOString(),
+          },
+        },
+        {
+          type: 'collection',
+          idempotencyKey: randomUUID(),
+          data: {
+            saverKey: regKey,
+            currency: 'UGX',
+            amount: '20000',
+            collectedAt: new Date().toISOString(),
+          },
+        },
+        {
+          type: 'collection',
+          idempotencyKey: randomUUID(),
+          data: {
+            accountId,
+            amount: '1,000',
+            collectedAt: new Date().toISOString(),
+          },
+        },
+      ];
+      const sync = (token: string) =>
+        request(app.getHttpServer())
+          .post('/api/v1/sync')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ items });
+
+      await sync(webToken).expect(403);
+
+      const first = await sync(agentToken).expect(200);
+      expect(
+        first.body.results.map((r: { status: string }) => r.status),
+      ).toEqual(['ACCEPTED', 'ACCEPTED', 'REJECTED']);
+      expect(first.body.results[1].result).toMatchObject({
+        amountFormatted: '20,000',
+        balanceAfterFormatted: '20,000',
+      });
+
+      const again = await sync(agentToken).expect(200);
+      expect(
+        again.body.results.map((r: { status: string }) => r.status),
+      ).toEqual(['DUPLICATE', 'DUPLICATE', 'REJECTED']);
+      expect(again.body.results[1].result.id).toBe(
+        first.body.results[1].result.id,
+      );
+
+      const download = await request(app.getHttpServer())
+        .get(`/api/v1/sync/savers?since=${encodeURIComponent(startedAt)}`)
+        .set('Authorization', `Bearer ${agentToken}`)
+        .expect(200);
+      expect(
+        download.body.items.find(
+          (s: { registrationKey: string }) => s.registrationKey === regKey,
+        ),
+      ).toMatchObject({
+        accounts: [expect.objectContaining({ currency: 'UGX' })],
+      });
     });
 
     it('locks a lost device out at once', async () => {

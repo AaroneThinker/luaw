@@ -47,8 +47,9 @@ src/
     ├── savers/         # registration (field, web, self), approval, search, cards ✔
     ├── collections/    # record cash, receipts, limits and approval              ✔
     ├── devices/        # register, link with a setup code, deactivate lost ones   ✔
+    ├── sync/           # offline queue upload, saver download for offline use    ✔
     ├── users/  cash-handovers/
-    └── withdrawals/  assignments/  sync/  reports/                   (empty, next)
+    └── withdrawals/  assignments/  reports/                   (empty, next)
 ```
 
 ## Rules for new code

@@ -38,7 +38,8 @@ lib/
     ├── printing/     # receipt layout (58 mm) + Bluetooth printers on phones
     ├── nfc/          # NFC savings cards (nfc_manager)
     ├── location/     # GPS for every collection and registration (geolocator)
-    ├── sync/         # pushes queued records; each has an idempotency key
+    ├── sync/         # pushes queued records (POST /sync, see docs/api.md "Offline sync");
+    │                 # downloads savers for offline use (GET /sync/savers)
     └── push/         # FCM
 ```
 
