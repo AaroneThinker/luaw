@@ -49,6 +49,7 @@ describe('SaversService', () => {
     },
     account: { create: vi.fn(), findFirst: vi.fn() },
     notification: { create: vi.fn() },
+    notificationDelivery: { createMany: vi.fn() },
   } as any;
   const accounts = { forOwner: vi.fn() } as any;
   const audit = { record: vi.fn() } as any;
@@ -57,7 +58,7 @@ describe('SaversService', () => {
     accounts,
     audit,
     new DevicesService(prisma, audit),
-    new NotificationsService(prisma),
+    new NotificationsService(prisma, { kick: vi.fn() } as any, audit),
   );
 
   const fieldRegistration = {
@@ -287,6 +288,10 @@ describe('SaversService', () => {
           }),
         }),
       );
+      // Push only: account approval isn't a money movement.
+      expect(
+        prisma.notificationDelivery.createMany.mock.calls[0][0].data,
+      ).toEqual([expect.objectContaining({ channel: 'PUSH' })]);
     });
 
     it('only reviews pending registrations', async () => {

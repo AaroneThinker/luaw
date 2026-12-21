@@ -1343,4 +1343,184 @@ describe('LUAW API (e2e)', () => {
       await as(adminToken, '/audit-logs').expect(403);
     });
   });
+  describe('notifications', () => {
+    const suffix = randomUUID().slice(0, 8);
+    const userPassword = 'notify-pass-123';
+    let prisma: PrismaService;
+    let superToken: string;
+    let saverToken: string;
+    let saverId: string;
+    let adminId: string;
+    const announcements: string[] = [];
+
+    beforeAll(async () => {
+      prisma = app.get(PrismaService);
+      superToken = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ identifier: username, password })
+          .expect(200)
+      ).body.accessToken;
+      const passwordHash = await bcrypt.hash(userPassword, 4);
+      saverId = (
+        await prisma.user.create({
+          data: {
+            role: 'SAVER',
+            fullName: `Notify Saver ${suffix}`,
+            username: `nsaver${suffix}`,
+            phone: `+6${suffix}`,
+            passwordHash,
+          },
+        })
+      ).id;
+      adminId = (
+        await prisma.user.create({
+          data: {
+            role: 'ADMIN',
+            fullName: `Notify Admin ${suffix}`,
+            username: `nadmin${suffix}`,
+            phone: `+7${suffix}`,
+            passwordHash,
+          },
+        })
+      ).id;
+      saverToken = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ identifier: `nsaver${suffix}`, password: userPassword })
+          .expect(200)
+      ).body.accessToken;
+    });
+
+    afterAll(async () => {
+      // Inbox items and deliveries go with the users.
+      await prisma.auditLog.deleteMany({
+        where: {
+          OR: [
+            { actorId: { in: [saverId, adminId] } },
+            { entityId: { in: announcements } },
+          ],
+        },
+      });
+      await prisma.announcement.deleteMany({
+        where: { id: { in: announcements } },
+      });
+      // The announcement also reached other staff in this database.
+      for (const id of announcements) {
+        await prisma.notification.deleteMany({
+          where: { data: { path: '$.announcementId', equals: id } },
+        });
+      }
+      await prisma.refreshToken.deleteMany({
+        where: { userId: { in: [saverId, adminId] } },
+      });
+      await prisma.user.deleteMany({
+        where: { id: { in: [saverId, adminId] } },
+      });
+    });
+
+    const as = (token: string) => ({
+      get: (path: string) =>
+        request(app.getHttpServer())
+          .get(`/api/v1${path}`)
+          .set('Authorization', `Bearer ${token}`),
+      post: (path: string) =>
+        request(app.getHttpServer())
+          .post(`/api/v1${path}`)
+          .set('Authorization', `Bearer ${token}`),
+      delete: (path: string) =>
+        request(app.getHttpServer())
+          .delete(`/api/v1${path}`)
+          .set('Authorization', `Bearer ${token}`),
+    });
+
+    it('saves and removes the app token push goes to', async () => {
+      const token = `fcm-${randomUUID()}`;
+      await as(saverToken)
+        .post('/notifications/me/devices')
+        .send({ token, platform: 'ANDROID' })
+        .expect(204);
+      expect(
+        await prisma.deviceToken.findUnique({ where: { token } }),
+      ).toMatchObject({ userId: saverId, platform: 'ANDROID' });
+      await as(saverToken)
+        .delete(`/notifications/me/devices/${encodeURIComponent(token)}`)
+        .expect(204);
+      expect(
+        await prisma.deviceToken.findUnique({ where: { token } }),
+      ).toBeNull();
+    });
+
+    it('sends an announcement to every active staff member', async () => {
+      const res = await as(superToken)
+        .post('/announcements')
+        .send({
+          title: `Staff meeting ${suffix}`,
+          body: 'Monday at 9am at the office.',
+          audience: 'STAFF',
+        })
+        .expect(201);
+      announcements.push(res.body.id);
+      expect(res.body.recipients).toBeGreaterThanOrEqual(1);
+
+      const item = await prisma.notification.findFirst({
+        where: { userId: adminId, type: 'announcement' },
+        include: { deliveries: true },
+      });
+      expect(item?.title).toBe(`Staff meeting ${suffix}`);
+      expect(item?.deliveries.map((d) => d.channel)).toEqual(['PUSH']);
+      // Savers aren't staff.
+      expect(
+        await prisma.notification.count({
+          where: { userId: saverId, type: 'announcement' },
+        }),
+      ).toBe(0);
+
+      const list = await as(superToken).get('/announcements').expect(200);
+      expect(list.body.items[0].id).toBe(res.body.id);
+      await as(saverToken)
+        .post('/announcements')
+        .send({ title: 'Hi', body: 'Hello all', audience: 'EVERYONE' })
+        .expect(403);
+    });
+
+    it('lets the Super Admin follow up and resend failed deliveries', async () => {
+      const failed = await prisma.notificationDelivery.create({
+        data: {
+          userId: saverId,
+          channel: 'SMS',
+          destination: `+6${suffix}`,
+          body: 'UGX 50,000 received.',
+          status: 'FAILED',
+          attempts: 6,
+          lastError: '405 InsufficientBalance',
+        },
+      });
+      const sent = await prisma.notificationDelivery.create({
+        data: {
+          userId: saverId,
+          channel: 'SMS',
+          destination: `+6${suffix}`,
+          body: 'UGX 10,000 received.',
+          status: 'SENT',
+        },
+      });
+
+      const list = await as(superToken)
+        .get(`/notifications/deliveries?userId=${saverId}&status=FAILED`)
+        .expect(200);
+      expect(list.body.items.map((d: { id: string }) => d.id)).toEqual([
+        failed.id,
+      ]);
+
+      const retried = await as(superToken)
+        .post(`/notifications/deliveries/${failed.id}/retry`)
+        .expect(201);
+      expect(retried.body).toEqual({ id: failed.id, status: 'PENDING' });
+      await as(superToken)
+        .post(`/notifications/deliveries/${sent.id}/retry`)
+        .expect(409);
+      await as(saverToken).get('/notifications/deliveries').expect(403);
+    });
+  });
 });

@@ -65,6 +65,28 @@ export class EnvironmentVariables {
   @IsString()
   @MinLength(1)
   ORGANISATION_NAME = 'LUAW Savings';
+
+  /**
+   * Push notifications: path to the Firebase service account JSON file.
+   * Left out, push is switched off (deliveries are marked SKIPPED).
+   */
+  @IsOptional()
+  @IsString()
+  FIREBASE_CREDENTIALS_FILE?: string;
+
+  /** SMS through Africa's Talking. "sandbox" uses their test service. Left out, SMS is off. */
+  @IsOptional()
+  @IsString()
+  AT_USERNAME?: string;
+
+  @IsOptional()
+  @IsString()
+  AT_API_KEY?: string;
+
+  /** Registered sender name or short code; left out, Africa's Talking picks one. */
+  @IsOptional()
+  @IsString()
+  AT_SENDER_ID?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>) {

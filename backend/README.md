@@ -42,7 +42,7 @@ src/
     ├── accounts/       # own balances and transaction history (/accounts/me)     ✔
     ├── transactions/   # LedgerService: balances are always computed            ✔
     ├── audit-logs/     # AuditLogsService.record(); the trail for the Super Admin ✔
-    ├── notifications/  # own inbox (/notifications/me); push and SMS next        ✔
+    ├── notifications/  # inbox, push (FCM), SMS (Africa's Talking), announcements ✔
     ├── health/                                                                  ✔
     ├── savers/         # registration (field, web, self), approval, search, cards ✔
     ├── collections/    # record cash, receipts, limits and approval              ✔

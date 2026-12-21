@@ -1,7 +1,19 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { toPage } from '../../common/dto/page-query.dto.js';
+import type { AuthUser } from '../../common/types/auth-user.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import type {
+  ListDeliveriesQueryDto,
+  RegisterDeviceTokenDto,
+} from './dto/notification.dto.js';
+import { NotificationSender } from './notification-sender.service.js';
 
 export interface NewNotification {
   userId: string;
@@ -10,26 +22,67 @@ export interface NewNotification {
   title: string;
   /** Amounts in it are already formatted with commas (Money.format). */
   body: string;
-  data?: Prisma.InputJsonValue;
+  data?: Prisma.InputJsonObject;
+  /**
+   * Also send it by SMS to the user's phone. For money movements only
+   * (collections, payouts): each SMS costs money.
+   */
+  sms?: boolean;
 }
 
-/** The in-app notification inbox. Every query is scoped to the owner. */
+/**
+ * Notifications: the in-app inbox, plus push and SMS through the outbox.
+ * Inbox queries are always scoped to the owner.
+ */
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sender: NotificationSender,
+    private readonly audit: AuditLogsService,
+  ) {}
 
   /**
-   * Notifies a user. Pass `tx` to save it with the change it reports, so a
-   * failed change never leaves a notification behind.
-   *
-   * Today this writes the in-app inbox. Push (FCM) and SMS will be sent
-   * from here too, queued after the transaction commits.
+   * Notifies a user: an inbox item, a push notification, and an SMS when
+   * `sms` is set. Pass `tx` to save it with the change it reports: push and
+   * SMS go out only once that change is committed, and never if it rolls back.
    */
   async notify(
     notification: NewNotification,
     tx: Prisma.TransactionClient = this.prisma,
   ) {
-    await tx.notification.create({ data: notification });
+    const { sms, ...item } = notification;
+    const id = randomUUID();
+    await tx.notification.create({ data: { id, ...item } });
+
+    const deliveries: Prisma.NotificationDeliveryCreateManyInput[] = [
+      {
+        notificationId: id,
+        userId: item.userId,
+        channel: 'PUSH',
+        title: item.title,
+        body: item.body,
+        // Lets the app open the right screen when the push is tapped.
+        data: { ...item.data, type: item.type, notificationId: id },
+      },
+    ];
+    if (sms) {
+      const user = await tx.user.findUnique({
+        where: { id: item.userId },
+        select: { phone: true },
+      });
+      if (user?.phone) {
+        deliveries.push({
+          notificationId: id,
+          userId: item.userId,
+          channel: 'SMS',
+          destination: user.phone,
+          body: item.body,
+        });
+      }
+    }
+    await tx.notificationDelivery.createMany({ data: deliveries });
+    this.sender.kick();
   }
 
   async inbox(userId: string, cursor: string | undefined, limit: number) {
@@ -58,5 +111,103 @@ export class NotificationsService {
       where: { userId, readAt: null },
       data: { readAt: new Date() },
     });
+  }
+
+  // ---------- app tokens ----------
+
+  /**
+   * Saves the app's FCM token for the signed-in user. A token already saved
+   * for someone else moves to this user: the same phone, a different person
+   * signed in.
+   */
+  async registerDevice(userId: string, dto: RegisterDeviceTokenDto) {
+    await this.prisma.deviceToken.upsert({
+      where: { token: dto.token },
+      create: { userId, token: dto.token, platform: dto.platform },
+      update: { userId, platform: dto.platform, lastUsedAt: new Date() },
+    });
+  }
+
+  /** Stops push to this app, e.g. when the user signs out of it. */
+  async unregisterDevice(userId: string, token: string) {
+    await this.prisma.deviceToken.deleteMany({ where: { userId, token } });
+  }
+
+  // ---------- delivery log (Super Admin) ----------
+
+  /** Push and SMS deliveries, newest first, to follow up failed SMS. */
+  async deliveries(query: ListDeliveriesQueryDto) {
+    const rows = await this.prisma.notificationDelivery.findMany({
+      where: {
+        status: query.status,
+        channel: query.channel,
+        userId: query.userId,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      select: {
+        id: true,
+        channel: true,
+        status: true,
+        destination: true,
+        title: true,
+        body: true,
+        attempts: true,
+        nextAttemptAt: true,
+        lastError: true,
+        sentAt: true,
+        createdAt: true,
+        notificationId: true,
+        user: { select: { id: true, fullName: true, role: true } },
+      },
+    });
+    const page = toPage(rows, query.limit);
+    return {
+      nextCursor: page.nextCursor,
+      items: page.items.map((d) => ({
+        ...d,
+        // Only waiting rows have a next try.
+        nextAttemptAt: d.status === 'PENDING' ? d.nextAttemptAt : null,
+      })),
+    };
+  }
+
+  /** Sends a FAILED or SKIPPED delivery again, from the first try. */
+  async retry(id: string, actor: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      const delivery = await tx.notificationDelivery.findUnique({
+        where: { id },
+        select: { status: true, channel: true, lastError: true },
+      });
+      if (!delivery) throw new NotFoundException('Delivery not found');
+      const { count } = await tx.notificationDelivery.updateMany({
+        where: { id, status: { in: ['FAILED', 'SKIPPED'] } },
+        data: {
+          status: 'PENDING',
+          attempts: 0,
+          nextAttemptAt: new Date(),
+          claimToken: null,
+        },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          `This delivery is ${delivery.status}; only FAILED or SKIPPED ones can be sent again`,
+        );
+      }
+      await this.audit.record(
+        {
+          actorId: actor.id,
+          action: 'notification_delivery.retry',
+          entityType: 'notification_delivery',
+          entityId: id,
+          before: { status: delivery.status, lastError: delivery.lastError },
+          after: { status: 'PENDING' },
+        },
+        tx,
+      );
+    });
+    this.sender.kick();
+    return { id, status: 'PENDING' };
   }
 }

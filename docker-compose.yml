@@ -22,7 +22,8 @@ services:
       interval: 10s
       retries: 10
 
-  # For BullMQ queues (notifications, SMS, statements). Not used by the API yet.
+  # Not used by the API: push and SMS are sent from a MySQL outbox. Kept for
+  # later background jobs.
   redis:
     image: redis:7-alpine
     restart: unless-stopped

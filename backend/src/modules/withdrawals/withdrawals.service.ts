@@ -418,6 +418,7 @@ export class WithdrawalsService {
         title: 'Withdrawal paid',
         body: `${cur} ${Money.format(w.amount, dp)} withdrawn. New balance: ${cur} ${Money.format(balanceAfter, dp)}. Receipt no. ${entry.receiptNumber}`,
         data: { withdrawalId: id, accountId: w.accountId },
+        sms: true,
       },
       tx,
     );

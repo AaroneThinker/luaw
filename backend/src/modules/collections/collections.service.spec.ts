@@ -51,8 +51,12 @@ describe('CollectionsService', () => {
       update: vi.fn(),
     },
     currency: { findUnique: vi.fn() },
-    user: { findFirst: vi.fn() },
+    user: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(async () => ({ phone: '+256700000001' })),
+    },
     notification: { create: vi.fn() },
+    notificationDelivery: { createMany: vi.fn() },
   } as any;
   const ledger = { balance: vi.fn() } as any;
   const audit = { record: vi.fn() } as any;
@@ -62,7 +66,7 @@ describe('CollectionsService', () => {
     ledger,
     audit,
     new DevicesService(prisma, audit),
-    new NotificationsService(prisma),
+    new NotificationsService(prisma, { kick: vi.fn() } as any, audit),
     config,
   );
 
@@ -177,6 +181,17 @@ describe('CollectionsService', () => {
       expect(notification().body).toMatch(
         /^UGX 50,000 received\. New balance: UGX 350,000\. Receipt no\. RC-/,
       );
+      // A receipt by push and by SMS to the saver's phone.
+      expect(
+        prisma.notificationDelivery.createMany.mock.calls[0][0].data,
+      ).toEqual([
+        expect.objectContaining({ channel: 'PUSH', userId: 'saver-1' }),
+        expect.objectContaining({
+          channel: 'SMS',
+          destination: '+256700000001',
+          body: notification().body,
+        }),
+      ]);
 
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({

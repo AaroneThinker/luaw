@@ -39,7 +39,6 @@ const upperAll = ({ value }: { value: unknown }) =>
     ? value.map((v) => (typeof v === 'string' ? v.trim().toUpperCase() : v))
     : value;
 
-
 /** What every registration captures, whoever does it. */
 export class SaverDetailsDto {
   @ApiProperty({ example: 'Nakato Sarah' })

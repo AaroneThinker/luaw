@@ -116,6 +116,24 @@ enum Platform {
   WEB
 }
 
+enum DeliveryChannel {
+  PUSH
+  SMS
+}
+
+enum DeliveryStatus {
+  PENDING // waiting to be sent, or to be tried again at nextAttemptAt
+  SENT
+  FAILED // gave up: a permanent error, or too many tries
+  SKIPPED // nothing to send to (no app installed) or the channel isn't set up
+}
+
+enum AnnouncementAudience {
+  SAVERS
+  STAFF
+  EVERYONE
+}
+
 // ---------- People & access ----------
 
 model User {
@@ -141,23 +159,25 @@ model User {
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
 
-  createdBy           User?               @relation("UserCreatedBy", fields: [createdById], references: [id])
-  created             User[]              @relation("UserCreatedBy")
-  saverProfile        SaverProfile?       @relation("SaverUser")
+  createdBy           User?                  @relation("UserCreatedBy", fields: [createdById], references: [id])
+  created             User[]                 @relation("UserCreatedBy")
+  saverProfile        SaverProfile?          @relation("SaverUser")
   accounts            Account[]
   refreshTokens       RefreshToken[]
   otpCodes            OtpCode[]
-  devices             Device[]            @relation("DeviceAgent")
+  devices             Device[]               @relation("DeviceAgent")
   deviceTokens        DeviceToken[]
   notifications       Notification[]
+  deliveries          NotificationDelivery[]
+  announcements       Announcement[]
   auditLogs           AuditLog[]
-  collectionsMade     Collection[]        @relation("CollectionAgent")
-  collectionsAsSaver  Collection[]        @relation("CollectionSaver")
-  withdrawalRequests  WithdrawalRequest[] @relation("WithdrawalSaver")
-  withdrawalsReviewed WithdrawalRequest[] @relation("WithdrawalReviewer")
-  withdrawalsPaidOut  WithdrawalRequest[] @relation("WithdrawalPayer")
-  cashHandovers       CashHandover[]      @relation("HandoverAgent")
-  dailySummaries      AgentDailySummary[] @relation("SummaryAgent")
+  collectionsMade     Collection[]           @relation("CollectionAgent")
+  collectionsAsSaver  Collection[]           @relation("CollectionSaver")
+  withdrawalRequests  WithdrawalRequest[]    @relation("WithdrawalSaver")
+  withdrawalsReviewed WithdrawalRequest[]    @relation("WithdrawalReviewer")
+  withdrawalsPaidOut  WithdrawalRequest[]    @relation("WithdrawalPayer")
+  cashHandovers       CashHandover[]         @relation("HandoverAgent")
+  dailySummaries      AgentDailySummary[]    @relation("SummaryAgent")
 
   @@index([role, status])
   @@map("users")
@@ -554,10 +574,62 @@ model Notification {
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
 
   @@index([userId, createdAt])
   @@map("notifications")
+}
+
+// The outbox for push and SMS. A row is saved in the same transaction as the
+// change it reports, so nothing is sent for a change that rolled back and
+// nothing is lost if the server stops. A scheduled job sends PENDING rows
+// and tries failed ones again later.
+model NotificationDelivery {
+  id                String          @id @default(uuid()) @db.Char(36)
+  notificationId    String?         @db.Char(36) // the inbox item it delivers; empty for a bare SMS such as an OTP
+  userId            String?         @db.Char(36)
+  channel           DeliveryChannel
+  // SMS: the phone number, fixed when queued. Push: empty; the user's app
+  // tokens are looked up when it is sent.
+  destination       String?         @db.VarChar(191)
+  title             String?         @db.VarChar(150)
+  body              String          @db.VarChar(500)
+  data              Json?
+  status            DeliveryStatus  @default(PENDING)
+  attempts          Int             @default(0)
+  nextAttemptAt     DateTime        @default(now())
+  // Set by the sender that took the row, so two API servers never send it twice.
+  claimToken        String?         @db.Char(36)
+  lastError         String?         @db.VarChar(500)
+  providerMessageId String?         @db.VarChar(100)
+  sentAt            DateTime?
+  createdAt         DateTime        @default(now())
+
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([claimToken])
+  @@index([userId, createdAt])
+  @@map("notification_deliveries")
+}
+
+// A message from the Super Admin to every saver, every staff member, or both.
+// Each recipient gets it in their inbox and as a push notification.
+model Announcement {
+  id          String               @id @default(uuid()) @db.Char(36)
+  title       String               @db.VarChar(150)
+  body        String               @db.VarChar(500)
+  audience    AnnouncementAudience
+  recipients  Int // active users it went to
+  createdById String               @db.Char(36)
+  createdAt   DateTime             @default(now())
+
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@index([createdAt])
+  @@map("announcements")
 }
 
 // ---------- Audit & settings ----------

@@ -13,12 +13,13 @@
             │  backend: NestJS REST API  (/api/v1)         │
             │  auth · savers · accounts · ledger           │
             │  collections · withdrawals · cash handovers  │
-            │  devices · sync · reports                    │
-            └───┬──────────────┬──────────────┬────────────┘
-                │              │              │ BullMQ jobs
-                ▼              ▼              ▼
-           MySQL 8        Redis         FCM (push) · Africa's Talking (SMS)
-        (source of truth)              Phase 2: card payments on POS terminals
+            │  devices · sync · reports · notifications    │
+            └───┬───────────────────────────┬──────────────┘
+                │                           │ push/SMS outbox, sent
+                ▼                           ▼ every few seconds
+           MySQL 8                    FCM (push) · Africa's Talking (SMS)
+        (source of truth,            Phase 2: card payments on POS terminals
+         incl. push/SMS outbox)
 ```
 
 ## Repository layout

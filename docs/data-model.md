@@ -10,7 +10,7 @@ mobile app can create records offline.
 | Money | `currencies`, `bank_accounts` (where Admins bank collected cash), `accounts` (one per user per currency), `ledger_entries` |
 | Field work | `collections`, `collection_limits`, `cash_handovers`, `agent_daily_summaries` |
 | Requests | `withdrawal_requests` |
-| Devices & messages | `devices`, `sync_logs`, `device_tokens`, `notifications` |
+| Devices & messages | `devices`, `sync_logs`, `device_tokens` (app tokens for push), `notifications` (the inbox), `notification_deliveries` (push and SMS outbox), `announcements` |
 | Control | `audit_logs`, `settings` |
 
 ## Users
@@ -101,6 +101,30 @@ currency, written when the Admin declares the cash they counted:
 they declared), `declaredAmount` and `difference`. Its status runs
 SUBMITTED, then RECONCILED (final) or FLAGGED (the Admin can declare
 again).
+
+## Notifications
+
+`notify()` writes an inbox row in `notifications` and, in the same
+transaction, its deliveries in `notification_deliveries`: one PUSH, plus
+one SMS for money movements (collections recorded, approved or rejected,
+and withdrawal payouts). This outbox means a push or SMS is sent only for
+a change that was committed, and isn't lost if the server stops.
+
+A scheduled job sends PENDING rows every few seconds. It claims rows by
+setting `claimToken` (and pushing `nextAttemptAt` two minutes ahead as a
+lease), so several API servers never send the same row twice. Each row ends
+as:
+
+- SENT, with the provider's message id.
+- PENDING again with a later `nextAttemptAt` after a failure that may pass
+  (30 s, 1 min, 2 min ... up to an hour).
+- FAILED after 6 tries or a permanent error (an invalid number).
+- SKIPPED when there is nothing to send to (no app signed in) or the
+  channel isn't set up.
+
+An SMS keeps the phone number it was queued for (`destination`). A push
+goes to every app token the user has at the moment it is sent; tokens FCM
+says are dead are deleted.
 
 ## Not decided yet
 

@@ -41,6 +41,12 @@ production.
 | GET | `/notifications/me` | any role | own inbox, newest first, with an `unread` count; `?limit=&cursor=` |
 | POST | `/notifications/me/:id/read` | any role | mark one read |
 | POST | `/notifications/me/read-all` | any role | mark all read |
+| POST | `/notifications/me/devices` | any role | `{ token, platform: ANDROID \| IOS \| WEB }` the app's FCM token, after sign-in and whenever it changes |
+| DELETE | `/notifications/me/devices/:token` | any role | stop push to this app; call it before signing out |
+| GET | `/notifications/deliveries` | Super Admin | push and SMS delivery log, newest first; `?status=&channel=&userId=`; paged |
+| POST | `/notifications/deliveries/:id/retry` | Super Admin | send a FAILED or SKIPPED delivery again (409 otherwise) |
+| POST | `/announcements` | Super Admin | `{ title, body, audience: SAVERS \| STAFF \| EVERYONE }` to the inbox of every active user in it, and by push |
+| GET | `/announcements` | Super Admin | announcements sent, newest first, with `recipients`; paged |
 | GET | `/currencies` | any role | active currencies |
 | POST | `/currencies` | Super Admin | add a currency |
 | PATCH | `/currencies/:code` | Super Admin | edit or deactivate a currency |
@@ -293,6 +299,33 @@ Payout methods:
 
 A paid withdrawal can't be undone here; corrections are reversals (next).
 
+## Notifications
+
+Every notification lands in the user's inbox (`/notifications/me`) and goes
+out as a push notification to each app they are signed in to. Money
+movements also go by SMS to the user's phone, prefixed with
+`ORGANISATION_NAME`: collections recorded, approved or rejected, and
+withdrawal payouts. Account approval, withdrawal approval and rejection,
+flags for staff and announcements are inbox and push only.
+
+Push and SMS are saved in an outbox with the change they report and sent
+within a few seconds of it being committed. Failures that may pass are tried
+again, waiting longer each time, up to 6 tries. The Super Admin sees every
+delivery at `/notifications/deliveries` (status `PENDING`, `SENT`,
+`FAILED`, `SKIPPED`, with `lastError`) and can send a failed one again.
+
+Push data carries `type` (e.g. `collection_recorded`), `notificationId`
+and the ids the app needs to open the right screen (`collectionId`,
+`withdrawalId`, `accountId`, `announcementId`). FCM data values are always
+strings.
+
+Settings (all optional; a channel left unset is switched off and its
+deliveries are marked `SKIPPED`):
+
+- `FIREBASE_CREDENTIALS_FILE`: the Firebase service account JSON for push.
+- `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID`: Africa's Talking for SMS.
+  `AT_USERNAME=sandbox` uses their test service.
+
 ## Reports
 
 Reports are worked out from the records each time; nothing is stored. Dates
@@ -337,7 +370,7 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 
 ## Next
 
-SMS OTP and photo uploads for savers, push and SMS receipts, reversal
-requests, withdrawal requests made by an Admin for a saver without the app,
-OTP check at payout, PIN/biometric unlock for Admins, notifications,
-statements emailed or sent each month on a schedule.
+SMS OTP (phone check, forgot password) and photo uploads for savers,
+reversal requests, withdrawal requests made by an Admin for a saver without
+the app, OTP check at payout, PIN/biometric unlock for Admins, statements
+emailed or sent each month on a schedule.

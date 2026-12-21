@@ -201,6 +201,7 @@ export class CollectionsService {
             title: 'Savings received',
             body: `${cur} ${Money.format(amount, dp)} received. New balance: ${cur} ${Money.format(balance, dp)}. Receipt no. ${entry.receiptNumber}`,
             data: { collectionId: collection.id, accountId: account.id },
+            sms: true,
           }
         : {
             userId: account.ownerId,
@@ -208,6 +209,7 @@ export class CollectionsService {
             title: 'Savings recorded, awaiting approval',
             body: `${cur} ${Money.format(amount, dp)} recorded. It will be added to your balance once approved. Receipt no. ${entry.receiptNumber}`,
             data: { collectionId: collection.id, accountId: account.id },
+            sms: true,
           },
       tx,
     );
@@ -296,6 +298,7 @@ export class CollectionsService {
           title: 'Savings received',
           body: `${cur} ${Money.format(collection.amount, dp)} approved. New balance: ${cur} ${Money.format(balance, dp)}. Receipt no. ${collection.ledgerEntry!.receiptNumber}`,
           data: { collectionId: id, accountId: account.id },
+          sms: true,
         },
         tx,
       );
@@ -321,6 +324,7 @@ export class CollectionsService {
           title: 'Collection not approved',
           body: `${account.currencyCode} ${Money.format(collection.amount, account.currency.decimalPlaces)} (receipt no. ${collection.ledgerEntry!.receiptNumber}) was not approved and is not in your balance. Reason: ${reason}`,
           data: { collectionId: id, accountId: account.id },
+          sms: true,
         },
         tx,
       );
