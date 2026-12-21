@@ -95,6 +95,120 @@ describe('LUAW API (e2e)', () => {
     );
   });
 
+  describe('savers', () => {
+    const suffix = randomUUID().slice(0, 8);
+    const digits = () =>
+      String(Math.floor(Math.random() * 1e9)).padStart(9, '0');
+    const created: string[] = [];
+    let prisma: PrismaService;
+    let adminToken: string;
+
+    beforeAll(async () => {
+      prisma = app.get(PrismaService);
+      const login = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ identifier: username, password })
+        .expect(200);
+      adminToken = login.body.accessToken;
+    });
+
+    afterAll(async () => {
+      await prisma.account.deleteMany({ where: { ownerId: { in: created } } });
+      await prisma.saverProfile.deleteMany({
+        where: { userId: { in: created } },
+      });
+      await prisma.auditLog.deleteMany({
+        where: { entityId: { in: created } },
+      });
+      await prisma.auditLog.deleteMany({ where: { actorId: { in: created } } });
+      await prisma.user.deleteMany({ where: { id: { in: created } } });
+    });
+
+    const asAdmin = (method: 'get' | 'post' | 'put', path: string) =>
+      request(app.getHttpServer())
+        [method](`/api/v1${path}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+
+    it('registers a saver in the field once, however often the sync retries', async () => {
+      const body = {
+        fullName: `Field Saver ${suffix}`,
+        phone: `+256${digits()}`,
+        currencies: ['UGX', 'USD'],
+        idempotencyKey: randomUUID(),
+        latitude: 0.3476,
+        longitude: 32.5825,
+      };
+      const first = await asAdmin('post', '/savers').send(body).expect(201);
+      created.push(first.body.id);
+      expect(first.body).toMatchObject({
+        status: 'ACTIVE',
+        customerNumber: expect.stringMatching(/^C\d{9}$/),
+      });
+      expect(first.body.accounts).toEqual([
+        expect.objectContaining({ currency: 'UGX', balance: '0' }),
+        expect.objectContaining({ currency: 'USD', balance: '0.00' }),
+      ]);
+
+      const again = await asAdmin('post', '/savers').send(body).expect(201);
+      expect(again.body.id).toBe(first.body.id);
+
+      const found = await asAdmin(
+        'get',
+        `/savers/lookup?code=${first.body.accounts[0].accountNumber}`,
+      ).expect(200);
+      expect(found.body.id).toBe(first.body.id);
+
+      await asAdmin('post', `/savers/${first.body.id}/accounts`)
+        .send({ currencyCode: 'UGX' })
+        .expect(409);
+    });
+
+    it('lets a saver sign up, wait for approval, then log in', async () => {
+      const saver = {
+        fullName: `Self Saver ${suffix}`,
+        phone: `+256${digits()}`,
+        username: `self${suffix}`,
+        password: 'a-long-passphrase',
+        currencies: ['UGX'],
+      };
+      const signUp = await request(app.getHttpServer())
+        .post('/api/v1/savers/register')
+        .send(saver)
+        .expect(201);
+      created.push(signUp.body.id);
+      expect(signUp.body.status).toBe('PENDING');
+
+      const logIn = () =>
+        request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ identifier: saver.username, password: saver.password });
+      await logIn().expect(401);
+
+      const pending = await asAdmin(
+        'get',
+        `/savers?status=PENDING&q=${saver.username}`,
+      ).expect(200);
+      expect(pending.body.items.map((s: { id: string }) => s.id)).toContain(
+        signUp.body.id,
+      );
+
+      await asAdmin('post', `/savers/${signUp.body.id}/approve`).expect(200);
+      await asAdmin('post', `/savers/${signUp.body.id}/approve`).expect(409);
+      await logIn().expect(200);
+    });
+
+    it('refuses a phone number that is already registered', async () => {
+      const phone = `+256${digits()}`;
+      const first = await asAdmin('post', '/savers')
+        .send({ fullName: 'First', phone, currencies: ['UGX'] })
+        .expect(201);
+      created.push(first.body.id);
+      await asAdmin('post', '/savers')
+        .send({ fullName: 'Second', phone, currencies: ['UGX'] })
+        .expect(409);
+    });
+  });
+
   describe('saver self-service', () => {
     const suffix = randomUUID().slice(0, 8);
     const saverPassword = 'saver-pass-123';
@@ -224,6 +338,8 @@ describe('LUAW API (e2e)', () => {
         .expect(204);
       expect((await get('/notifications/me').expect(200)).body.unread).toBe(0);
     });
+
+    it("can't use the savers admin routes", () => get('/savers').expect(403));
 
     it("can't use Super Admin routes", () =>
       request(app.getHttpServer())

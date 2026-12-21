@@ -1,9 +1,21 @@
 import { Module } from '@nestjs/common';
+import { AccountsModule } from '../accounts/accounts.module.js';
+import { SaversController } from './savers.controller.js';
+import { SaversService } from './savers.service.js';
 
 /**
- * Savers: register savers (web portal and in the field), self-registration
- * with approval, SMS OTP phone check, photos, next of kin, QR/NFC card link.
- * Not built yet.
+ * Savers: registration by Admins (web portal and in the field, offline-safe)
+ * and by savers themselves (approved by an Admin), search, card lookup,
+ * extra currency accounts, NFC card links.
+ *
+ * Next: SMS OTP phone check (needs the SMS gateway), photo and ID uploads
+ * (needs file storage), limiting Admins to their assigned savers (needs
+ * the assignments module).
  */
-@Module({})
+@Module({
+  imports: [AccountsModule],
+  controllers: [SaversController],
+  providers: [SaversService],
+  exports: [SaversService],
+})
 export class SaversModule {}

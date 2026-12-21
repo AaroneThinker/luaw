@@ -31,6 +31,34 @@ production.
 | GET | `/currencies` | any role | active currencies |
 | POST | `/currencies` | Super Admin | add a currency |
 | PATCH | `/currencies/:code` | Super Admin | edit or deactivate a currency |
+| POST | `/savers/register` | public | saver signs up from the mobile app; stays `PENDING` until approved. 5 a minute per IP |
+| POST | `/savers` | Super Admin, Admin | register a saver (web or field); active at once, one account per currency. See below |
+| GET | `/savers` | Super Admin, Admin | list, newest first; `?q=` name, phone, username, email, or exact customer/account number; `?status=PENDING`; paged |
+| GET | `/savers/lookup?code=` | Super Admin, Admin | find a saver from a card: QR code, NFC UID, customer or account number |
+| GET | `/savers/:id` | Super Admin, Admin | details, next of kin, accounts with balances |
+| POST | `/savers/:id/approve` | Super Admin, Admin | approve a pending sign-up; the saver gets an inbox notification |
+| POST | `/savers/:id/reject` | Super Admin, Admin | `{ reason }`; deactivates the sign-up (never deleted) |
+| POST | `/savers/:id/accounts` | Super Admin, Admin | `{ currencyCode }` opens another currency account (409 if it exists) |
+| PUT | `/savers/:id/nfc-card` | Super Admin, Admin | `{ nfcCardUid }` links a new NFC card, replacing the old one |
+
+## Registering savers
+
+`POST /savers` body: `fullName`, `phone` (international format, `+256...`),
+`currencies` (e.g. `["UGX"]`), and optionally `username` (made from the
+customer number if left out), `email`, `nationalId`, `nextOfKinName`,
+`nextOfKinPhone`, `nextOfKinRelationship`, `preferredCurrency`, `area`,
+`nfcCardUid`. Field registrations also send `idempotencyKey` (UUID made on the
+device), `deviceId` (must be the Admin's own active device, else 403),
+`latitude`, `longitude` and `registeredAt` (time on the device).
+
+- Sending the same `idempotencyKey` again returns the saver already saved, so
+  the offline queue can retry safely. Another Admin's key is a 409.
+- A phone, username, email, national ID or card already in use is a 409 with a
+  message saying which.
+- Each saver gets a customer number (`C` + 9 digits), a QR code value for the
+  savings card, and one account per currency numbered `UGX-<digits>`.
+- Savers registered by an Admin have no password yet. They will set one with
+  an SMS code (forgot-password flow, not built yet) before their first login.
 
 ## Self-service ("me") endpoints
 
@@ -43,6 +71,6 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 
 ## Next
 
-Monthly PDF statements for savers, savers (registration, approval, OTP), collections and the offline `/sync`
+Monthly PDF statements for savers, SMS OTP and photo uploads for savers, collections and the offline `/sync`
 endpoint, withdrawals, cash handovers, devices, notifications,
 reports.
