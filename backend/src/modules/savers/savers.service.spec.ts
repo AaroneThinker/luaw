@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../common/types/auth-user.js';
+import { DevicesService } from '../devices/devices.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { newCustomerNumber, SaversService } from './savers.service.js';
 
 vi.mock('bcrypt', () => ({
@@ -26,7 +28,7 @@ describe('SaversService', () => {
   const prisma = {
     $transaction: vi.fn(),
     currency: { findMany: vi.fn() },
-    device: { findFirst: vi.fn() },
+    device: { updateMany: vi.fn() },
     user: {
       create: vi.fn(),
       findFirst: vi.fn(),
@@ -43,7 +45,13 @@ describe('SaversService', () => {
   } as any;
   const accounts = { forOwner: vi.fn() } as any;
   const audit = { record: vi.fn() } as any;
-  const service = new SaversService(prisma, accounts, audit);
+  const service = new SaversService(
+    prisma,
+    accounts,
+    audit,
+    new DevicesService(prisma),
+    new NotificationsService(prisma),
+  );
 
   const fieldRegistration = {
     fullName: 'Nakato Sarah',
@@ -62,7 +70,7 @@ describe('SaversService', () => {
     prisma.currency.findMany.mockImplementation(({ where }: any) =>
       where.code.in.map((code: string) => ({ code })),
     );
-    prisma.device.findFirst.mockResolvedValue({ id: 'device' });
+    prisma.device.updateMany.mockResolvedValue({ count: 1 });
     prisma.saverProfile.findUnique.mockResolvedValue(null);
     prisma.saverProfile.findFirst.mockResolvedValue(null);
     prisma.user.findFirst.mockResolvedValue(null);
@@ -161,11 +169,11 @@ describe('SaversService', () => {
     });
 
     it('refuses a device that is not registered to this Admin or is deactivated', async () => {
-      prisma.device.findFirst.mockResolvedValue(null);
+      prisma.device.updateMany.mockResolvedValue({ count: 0 });
       await expect(service.register(fieldRegistration, admin)).rejects.toThrow(
         ForbiddenException,
       );
-      expect(prisma.device.findFirst).toHaveBeenCalledWith(
+      expect(prisma.device.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
             id: fieldRegistration.deviceId,

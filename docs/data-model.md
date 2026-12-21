@@ -48,6 +48,18 @@ made on the device: `collections`, `cash_handovers`, and field registrations
 in `saver_profiles` (with `deviceId` and `registeredAt`, the time on the
 device). Syncing the same record twice saves it once.
 
+## Collections and limits
+
+A collection saves the cash taken (`collections`) and its ledger entry
+together. `balanceAfter` is the balance printed on the receipt, kept so a
+reprint matches the original; it is never used to work out a balance.
+
+`collection_limits` holds a per-collection and a per-day maximum per
+currency: one row with `agentId` NULL is the default for every Admin, and a
+row with an `agentId` overrides it for that Admin. A collection above either
+limit is saved with a PENDING ledger entry, which doesn't count until the
+Super Admin approves it.
+
 ## Cash in hand
 
 An Admin's cash in hand per currency = their collections - their
@@ -59,5 +71,3 @@ An Admin's cash in hand per currency = their collections - their
 - Whether to add a cached balance column later for speed. If so it must be
   updated in the same transaction as the ledger entry and checked against the
   ledger nightly.
-- Collection limits per agent vs. defaults per currency (`collection_limits`
-  supports both).

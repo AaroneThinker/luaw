@@ -43,6 +43,13 @@ production.
 | POST | `/savers/:id/reject` | Super Admin, Admin | `{ reason }`; deactivates the sign-up (never deleted) |
 | POST | `/savers/:id/accounts` | Super Admin, Admin | `{ currencyCode }` opens another currency account (409 if it exists) |
 | PUT | `/savers/:id/nfc-card` | Super Admin, Admin | `{ nfcCardUid }` links a new NFC card, replacing the old one |
+| POST | `/collections` | Super Admin, Admin | record cash collected; returns the receipt. See below |
+| GET | `/collections` | Super Admin, Admin | newest first; `?from=&to=&saverId=&currency=&status=`, Super Admin also `&agentId=`; Admins only ever get their own; paged |
+| GET | `/collections/:id` | Super Admin, Admin | one receipt, to reprint it (404 for another Admin's) |
+| POST | `/collections/:id/approve` | Super Admin | approve a collection held above the limits; the saver is told the new balance |
+| POST | `/collections/:id/reject` | Super Admin | `{ reason }`; it never counts, and the saver is told why |
+| GET | `/collections/limits` | Super Admin, Admin | limits per currency (Admins see the ones that apply to them) |
+| PUT | `/collections/limits` | Super Admin | `{ currencyCode, agentId?, perTxnMax, perDayMax }`; no `agentId` sets the default for every Admin |
 
 ## Registering savers
 
@@ -63,6 +70,35 @@ device), `deviceId` (must be the Admin's own active device, else 403),
 - Savers registered by an Admin have no password yet. They will set one with
   an SMS code (forgot-password flow, not built yet) before their first login.
 
+## Recording collections
+
+`POST /collections` body: `idempotencyKey` (UUID made on the device),
+`accountId` (the saver's account in the currency collected), `amount` (a
+plain string: `"50000"`, `"12.50"`, no commas), `collectedAt` (time on the
+device), and `deviceId`, `latitude`, `longitude` from the field.
+
+In one transaction it posts a COLLECTION credit to the ledger, saves the
+collection with its GPS and device, adds a notification for the saver
+(`UGX 50,000 received. New balance: UGX 350,000. Receipt no. RC-...`) and
+writes the audit log. The response is the receipt: receipt number, saver,
+account number, amount and balance (each also `...Formatted` with commas),
+Admin, time and place.
+
+- **Retries are safe.** The same `idempotencyKey` returns the receipt already
+  issued; nothing is saved twice. The same key with a different account or
+  amount, or from another Admin, is a 409.
+- **Limits.** Each currency can have a per-collection and a per-day limit,
+  set as a default and per Admin. A collection above either is saved as
+  `PENDING`: it is on the receipt but not in the balance until the Super
+  Admin approves it. The day runs from midnight to midnight in
+  `BUSINESS_TIMEZONE` (Africa/Kampala). Super Admins have no limits.
+- **Refused:** a saver who isn't active, a frozen or closed account, more
+  decimals than the currency has (UGX has none), a device that isn't the
+  Admin's own active one (403), and a `collectedAt` more than 5 minutes in
+  the future or more than 30 days ago.
+- **Reprints** (`GET /collections/:id`) show the same balance as the
+  original receipt (`balanceAfter`), not today's.
+
 ## Self-service ("me") endpoints
 
 Routes under `/accounts/me` and `/notifications/me` serve the saver web portal
@@ -74,6 +110,6 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 
 ## Next
 
-Monthly PDF statements for savers, SMS OTP and photo uploads for savers, collections and the offline `/sync`
-endpoint, withdrawals, cash handovers, devices, notifications,
+Monthly PDF statements for savers, SMS OTP and photo uploads for savers, push and SMS
+receipts, the offline `/sync` endpoint, reversal requests, withdrawals, cash handovers, devices, notifications,
 reports.

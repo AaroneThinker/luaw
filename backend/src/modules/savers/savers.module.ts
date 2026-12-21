@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AccountsModule } from '../accounts/accounts.module.js';
+import { DevicesModule } from '../devices/devices.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { SaversController } from './savers.controller.js';
 import { SaversService } from './savers.service.js';
 
@@ -13,7 +15,7 @@ import { SaversService } from './savers.service.js';
  * the assignments module).
  */
 @Module({
-  imports: [AccountsModule],
+  imports: [AccountsModule, DevicesModule, NotificationsModule],
   controllers: [SaversController],
   providers: [SaversService],
   exports: [SaversService],

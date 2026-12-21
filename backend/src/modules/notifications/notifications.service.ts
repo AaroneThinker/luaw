@@ -1,11 +1,36 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { toPage } from '../../common/dto/page-query.dto.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+
+export interface NewNotification {
+  userId: string;
+  /** e.g. collection_recorded, account_approved */
+  type: string;
+  title: string;
+  /** Amounts in it are already formatted with commas (Money.format). */
+  body: string;
+  data?: Prisma.InputJsonValue;
+}
 
 /** The in-app notification inbox. Every query is scoped to the owner. */
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Notifies a user. Pass `tx` to save it with the change it reports, so a
+   * failed change never leaves a notification behind.
+   *
+   * Today this writes the in-app inbox. Push (FCM) and SMS will be sent
+   * from here too, queued after the transaction commits.
+   */
+  async notify(
+    notification: NewNotification,
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
+    await tx.notification.create({ data: notification });
+  }
 
   async inbox(userId: string, cursor: string | undefined, limit: number) {
     const [rows, unread] = await Promise.all([

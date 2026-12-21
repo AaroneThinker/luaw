@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,6 +13,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AccountsService } from '../accounts/accounts.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { BCRYPT_ROUNDS } from '../auth/auth.service.js';
+import { DevicesService } from '../devices/devices.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   CreateSaverDto,
   ListSaversQueryDto,
@@ -50,6 +51,8 @@ export class SaversService {
     private readonly prisma: PrismaService,
     private readonly accounts: AccountsService,
     private readonly audit: AuditLogsService,
+    private readonly devices: DevicesService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -74,7 +77,7 @@ export class SaversService {
     }
 
     const preferred = await this.checkCurrencies(dto);
-    if (dto.deviceId) await this.checkDevice(dto.deviceId, actor.id);
+    if (dto.deviceId) await this.devices.assertUsable(dto.deviceId, actor.id);
     // Admin-registered savers get no password yet: they set one with an SMS
     // code (forgot password) before their first login. This hash matches nothing.
     const passwordHash = await bcrypt.hash(
@@ -284,14 +287,15 @@ export class SaversService {
         where: { userId: id },
         data: { approvedById: actor.id, approvedAt: new Date() },
       });
-      await tx.notification.create({
-        data: {
+      await this.notifications.notify(
+        {
           userId: id,
           type: 'account_approved',
           title: 'Account approved',
           body: 'Your savings account is approved. Welcome!',
         },
-      });
+        tx,
+      );
       await this.audit.record(
         {
           actorId: actor.id,
@@ -425,19 +429,6 @@ export class SaversService {
       );
     }
     return preferred;
-  }
-
-  /** The device must be registered to this Admin and still active. */
-  private async checkDevice(deviceId: string, agentId: string) {
-    const device = await this.prisma.device.findFirst({
-      where: { id: deviceId, agentId, status: 'ACTIVE' },
-      select: { id: true },
-    });
-    if (!device) {
-      throw new ForbiddenException(
-        'This device is not registered to you or has been deactivated',
-      );
-    }
   }
 
   /** Clear messages for the usual clashes, before the database's unique indexes catch them. */

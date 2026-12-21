@@ -209,6 +209,168 @@ describe('LUAW API (e2e)', () => {
     });
   });
 
+  describe('collections', () => {
+    const suffix = randomUUID().slice(0, 8);
+    const agentPassword = 'agent-pass-123';
+    let prisma: PrismaService;
+    let superToken: string;
+    let agentToken: string;
+    let agentId: string;
+    let saverId: string;
+    let accountId: string;
+
+    beforeAll(async () => {
+      prisma = app.get(PrismaService);
+      const superLogin = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ identifier: username, password })
+        .expect(200);
+      superToken = superLogin.body.accessToken;
+
+      agentId = (
+        await prisma.user.create({
+          data: {
+            role: 'ADMIN',
+            fullName: `Agent ${suffix}`,
+            username: `agent${suffix}`,
+            phone: `+3${suffix}`,
+            passwordHash: await bcrypt.hash(agentPassword, 4),
+          },
+        })
+      ).id;
+      const agentLogin = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ identifier: `agent${suffix}`, password: agentPassword })
+        .expect(200);
+      agentToken = agentLogin.body.accessToken;
+
+      const saver = await request(app.getHttpServer())
+        .post('/api/v1/savers')
+        .set('Authorization', `Bearer ${superToken}`)
+        .send({
+          fullName: `Collection Saver ${suffix}`,
+          phone: `+256${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
+          currencies: ['UGX'],
+        })
+        .expect(201);
+      saverId = saver.body.id;
+      accountId = saver.body.accounts[0].id;
+
+      // This Admin's own limits, so the test doesn't touch the defaults.
+      await request(app.getHttpServer())
+        .put('/api/v1/collections/limits')
+        .set('Authorization', `Bearer ${superToken}`)
+        .send({
+          currencyCode: 'UGX',
+          agentId,
+          perTxnMax: '1000000',
+          perDayMax: '5000000',
+        })
+        .expect(200);
+    });
+
+    afterAll(async () => {
+      const ids = [agentId, saverId];
+      const collections = await prisma.collection.findMany({
+        where: { accountId },
+        select: { id: true, ledgerEntryId: true },
+      });
+      await prisma.collection.deleteMany({ where: { accountId } });
+      await prisma.ledgerEntry.deleteMany({ where: { accountId } });
+      await prisma.collectionLimit.deleteMany({ where: { agentId } });
+      await prisma.account.deleteMany({ where: { ownerId: saverId } });
+      await prisma.saverProfile.deleteMany({ where: { userId: saverId } });
+      await prisma.auditLog.deleteMany({
+        where: {
+          OR: [
+            { actorId: agentId },
+            { entityId: { in: [...ids, ...collections.map((c) => c.id)] } },
+            {
+              entityType: 'collection_limit',
+              after: { path: '$.agentId', equals: agentId },
+            },
+          ],
+        },
+      });
+      await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    });
+
+    const collect = (token: string, body: object) =>
+      request(app.getHttpServer())
+        .post('/api/v1/collections')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          idempotencyKey: randomUUID(),
+          accountId,
+          collectedAt: new Date().toISOString(),
+          ...body,
+        });
+
+    const balance = async () =>
+      (
+        await request(app.getHttpServer())
+          .get(`/api/v1/savers/${saverId}`)
+          .set('Authorization', `Bearer ${superToken}`)
+          .expect(200)
+      ).body.accounts[0].balance;
+
+    it('records cash, updates the balance and saves a retry only once', async () => {
+      const body = { idempotencyKey: randomUUID(), amount: '50000' };
+      const first = await collect(agentToken, body).expect(201);
+      expect(first.body).toMatchObject({
+        status: 'APPROVED',
+        amountFormatted: '50,000',
+        balanceAfterFormatted: '50,000',
+        receiptNumber: expect.stringMatching(/^RC-\d{8}-/),
+      });
+      expect(await balance()).toBe('50000');
+
+      const retry = await collect(agentToken, body).expect(201);
+      expect(retry.body.id).toBe(first.body.id);
+      expect(await balance()).toBe('50000');
+
+      const notes = await prisma.notification.findMany({
+        where: { userId: saverId, type: 'collection_recorded' },
+      });
+      expect(notes).toHaveLength(1);
+      expect(notes[0].body).toContain('UGX 50,000 received');
+    });
+
+    it('holds a collection above the limit until the Super Admin approves it', async () => {
+      const held = await collect(agentToken, { amount: '2000000' }).expect(201);
+      expect(held.body.status).toBe('PENDING');
+      expect(await balance()).toBe('50000');
+
+      await request(app.getHttpServer())
+        .post(`/api/v1/collections/${held.body.id}/approve`)
+        .set('Authorization', `Bearer ${agentToken}`)
+        .expect(403);
+      await request(app.getHttpServer())
+        .post(`/api/v1/collections/${held.body.id}/approve`)
+        .set('Authorization', `Bearer ${superToken}`)
+        .expect(200);
+      expect(await balance()).toBe('2050000');
+    });
+
+    it('refuses decimals UGX does not have, and amounts with commas', async () => {
+      await collect(agentToken, { amount: '100.50' }).expect(400);
+      await collect(agentToken, { amount: '1,000' }).expect(400);
+    });
+
+    it("lists only the Admin's own collections", async () => {
+      const list = await request(app.getHttpServer())
+        .get('/api/v1/collections')
+        .set('Authorization', `Bearer ${agentToken}`)
+        .expect(200);
+      expect(list.body.items.length).toBeGreaterThanOrEqual(2);
+      expect(
+        list.body.items.every(
+          (c: { agent: { id: string } }) => c.agent.id === agentId,
+        ),
+      ).toBe(true);
+    });
+  });
+
   describe('saver self-service', () => {
     const suffix = randomUUID().slice(0, 8);
     const saverPassword = 'saver-pass-123';

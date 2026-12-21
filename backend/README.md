@@ -45,8 +45,10 @@ src/
     ├── notifications/  # own inbox (/notifications/me); push and SMS next        ✔
     ├── health/                                                                  ✔
     ├── savers/         # registration (field, web, self), approval, search, cards ✔
-    ├── users/  collections/  cash-handovers/
-    └── withdrawals/  devices/  assignments/  sync/  reports/                   (empty, next)
+    ├── collections/    # record cash, receipts, limits and approval              ✔
+    ├── devices/        # DevicesService: field work only from the Admin's device ✔
+    ├── users/  cash-handovers/
+    └── withdrawals/  assignments/  sync/  reports/                   (empty, next)
 ```
 
 ## Rules for new code

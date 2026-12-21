@@ -4,6 +4,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsTimeZone,
   Matches,
   Min,
   MinLength,
@@ -55,6 +56,10 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   CORS_ORIGINS?: string;
+
+  /** Where the business day starts and ends (daily limits, end-of-day summaries). */
+  @IsTimeZone()
+  BUSINESS_TIMEZONE = 'Africa/Kampala';
 }
 
 export function validateEnv(config: Record<string, unknown>) {

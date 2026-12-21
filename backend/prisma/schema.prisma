@@ -331,6 +331,9 @@ model Collection {
   agentId        String   @db.Char(36)
   accountId      String   @db.Char(36)
   amount         Decimal  @db.Decimal(18, 2)
+  // The balance printed on the receipt when it was issued, so a reprint
+  // matches the original. A snapshot only: balances always come from the ledger.
+  balanceAfter   Decimal  @db.Decimal(18, 2)
   ledgerEntryId  String?  @unique @db.Char(36)
   deviceId       String?  @db.Char(36)
   latitude       Decimal? @db.Decimal(9, 6)
