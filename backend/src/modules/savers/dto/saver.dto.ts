@@ -20,12 +20,18 @@ import {
   MinLength,
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/dto/page-query.dto.js';
+import {
+  lower,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  PHONE,
+  PHONE_MESSAGE,
+  trim,
+  USERNAME,
+  USERNAME_MESSAGE,
+} from '../../../common/validation/patterns.js';
 import { UserStatus } from '../../../generated/prisma/enums.js';
 
-const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
-const lower = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim().toLowerCase() : value;
 const upper = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toUpperCase() : value;
 const upperAll = ({ value }: { value: unknown }) =>
@@ -33,14 +39,6 @@ const upperAll = ({ value }: { value: unknown }) =>
     ? value.map((v) => (typeof v === 'string' ? v.trim().toUpperCase() : v))
     : value;
 
-/** International format, e.g. +256700123456. The apps add the country code. */
-const PHONE = /^\+[1-9]\d{7,14}$/;
-const PHONE_MESSAGE = 'must be in international format, e.g. +256700123456';
-
-/** Letters, digits, dot and underscore. No "@", so it can't be mistaken for an email at login. */
-const USERNAME = /^[a-z0-9._]{3,50}$/;
-const USERNAME_MESSAGE =
-  'username must be 3-50 characters: letters, digits, dot or underscore';
 
 /** What every registration captures, whoever does it. */
 export class SaverDetailsDto {
@@ -187,10 +185,10 @@ export class SelfRegisterDto extends SaverDetailsDto {
   @Matches(USERNAME, { message: USERNAME_MESSAGE })
   username: string;
 
-  @ApiProperty({ example: 'a-long-passphrase', minLength: 8 })
+  @ApiProperty({ example: 'a-long-passphrase', minLength: PASSWORD_MIN })
   @IsString()
-  @MinLength(8)
-  @MaxLength(128)
+  @MinLength(PASSWORD_MIN)
+  @MaxLength(PASSWORD_MAX)
   password: string;
 }
 

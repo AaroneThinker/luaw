@@ -50,7 +50,7 @@ src/
     ├── sync/           # offline queue upload, saver download for offline use    ✔
     ├── cash-handovers/ # cash in hand, handovers, end-of-day count, bank accounts ✔
     ├── withdrawals/    # saver requests, approval, payout (cash or bank)       ✔
-    ├── users/
+    ├── users/          # staff accounts: add, edit, suspend, deactivate; passwords ✔
     └── reports/                                               (empty, next)
 ```
 

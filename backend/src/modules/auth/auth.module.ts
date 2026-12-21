@@ -8,5 +8,6 @@ import { AuthService } from './auth.service.js';
   imports: [DevicesModule],
   controllers: [AuthController],
   providers: [AuthService],
+  exports: [AuthService],
 })
 export class AuthModule {}

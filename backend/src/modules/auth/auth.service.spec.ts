@@ -15,6 +15,7 @@ function makeUser(overrides: Record<string, unknown> = {}) {
     passwordHash,
     failedLoginAttempts: 0,
     lockedUntil: null,
+    mustChangePassword: false,
     ...overrides,
   };
 }
@@ -63,6 +64,25 @@ describe('AuthService', () => {
     const stored = prisma.refreshToken.create.mock.calls[0][0].data;
     expect(stored.tokenHash).not.toBe(tokens.refreshToken);
     expect(stored.tokenHash).toHaveLength(64);
+  });
+
+  it('tells the app when a temporary password must be changed', async () => {
+    prisma.user.findFirst.mockResolvedValue(
+      makeUser({ role: 'ADMIN', mustChangePassword: true }),
+    );
+    const result = await service.login({
+      identifier: 'jane',
+      password: 'right-password',
+    });
+    expect(result.mustChangePassword).toBe(true);
+  });
+
+  it('ends every session of a user', async () => {
+    await service.endAllSessions('user-1');
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
   });
 
   it('logs in with an email address', async () => {

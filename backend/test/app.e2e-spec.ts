@@ -850,6 +850,128 @@ describe('LUAW API (e2e)', () => {
     });
   });
 
+  describe('staff accounts', () => {
+    const suffix = randomUUID().slice(0, 8);
+    let prisma: PrismaService;
+    let superToken: string;
+    let adminId: string | undefined;
+
+    const call = (
+      method: 'get' | 'post' | 'patch',
+      path: string,
+      token: string,
+      body: object = {},
+    ) =>
+      request(app.getHttpServer())
+        [method](`/api/v1${path}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+    const login = (identifier: string, pass: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ identifier, password: pass });
+
+    beforeAll(async () => {
+      prisma = app.get(PrismaService);
+      superToken = (await login(username, password).expect(200)).body
+        .accessToken;
+    });
+
+    afterAll(async () => {
+      if (!adminId) return;
+      await prisma.refreshToken.deleteMany({ where: { userId: adminId } });
+      await prisma.auditLog.deleteMany({
+        where: { OR: [{ actorId: adminId }, { entityId: adminId }] },
+      });
+      await prisma.user.delete({ where: { id: adminId } });
+    });
+
+    it('adds an Admin who must choose their own password first', async () => {
+      const body = {
+        fullName: `Staff Test ${suffix}`,
+        username: `staff${suffix}`,
+        phone: `+4${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
+      };
+      const created = await call('post', '/users', superToken, body).expect(
+        201,
+      );
+      adminId = created.body.user.id;
+      expect(created.body.user).toMatchObject({
+        role: 'ADMIN',
+        status: 'ACTIVE',
+        mustChangePassword: true,
+      });
+      expect(created.body.user).not.toHaveProperty('passwordHash');
+      await call('post', '/users', superToken, body).expect(409);
+
+      const first = await login(
+        body.username,
+        created.body.temporaryPassword,
+      ).expect(200);
+      expect(first.body.mustChangePassword).toBe(true);
+      const temp = first.body.accessToken;
+      // Only /auth/me and changing the password work until then.
+      await call('get', '/auth/me', temp).expect(200);
+      await call('get', '/collections', temp).expect(403);
+
+      const changed = await call('post', '/users/me/password', temp, {
+        currentPassword: created.body.temporaryPassword,
+        newPassword: 'my-own-passphrase',
+      }).expect(200);
+      await call('get', '/collections', changed.body.accessToken).expect(200);
+      // Admins can't manage staff.
+      await call('get', '/users', changed.body.accessToken).expect(403);
+      await login(body.username, created.body.temporaryPassword).expect(401);
+      await login(body.username, 'my-own-passphrase').expect(200);
+    });
+
+    it('suspends at once, reactivates, resets and deactivates', async () => {
+      const session = (
+        await login(`staff${suffix}`, 'my-own-passphrase').expect(200)
+      ).body;
+      await call('post', `/users/${adminId}/suspend`, superToken, {
+        reason: 'Cash count pending',
+      }).expect(200);
+      await call('get', '/auth/me', session.accessToken).expect(401);
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: session.refreshToken })
+        .expect(401);
+      await login(`staff${suffix}`, 'my-own-passphrase').expect(401);
+
+      await call('post', `/users/${adminId}/reactivate`, superToken).expect(
+        200,
+      );
+      const reset = await call(
+        'post',
+        `/users/${adminId}/reset-password`,
+        superToken,
+      ).expect(200);
+      await login(`staff${suffix}`, 'my-own-passphrase').expect(401);
+      const again = await login(
+        `staff${suffix}`,
+        reset.body.temporaryPassword,
+      ).expect(200);
+      expect(again.body.mustChangePassword).toBe(true);
+
+      const gone = await call(
+        'post',
+        `/users/${adminId}/deactivate`,
+        superToken,
+        {
+          reason: 'Left the company',
+        },
+      ).expect(200);
+      expect(gone.body).toMatchObject({
+        status: 'DEACTIVATED',
+        statusReason: 'Left the company',
+      });
+      await call('post', `/users/${adminId}/reactivate`, superToken).expect(
+        409,
+      );
+    });
+  });
+
   describe('saver self-service', () => {
     const suffix = randomUUID().slice(0, 8);
     const saverPassword = 'saver-pass-123';

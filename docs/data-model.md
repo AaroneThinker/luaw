@@ -13,6 +13,20 @@ mobile app can create records offline.
 | Devices & messages | `devices`, `sync_logs`, `device_tokens`, `notifications` |
 | Control | `audit_logs`, `settings` |
 
+## Users
+
+Everyone is a row in `users` with a `role` (SUPER_ADMIN, ADMIN, SAVER) and
+a `status`:
+
+- PENDING: a sign-up waiting for approval.
+- ACTIVE.
+- SUSPENDED: can be reactivated.
+- DEACTIVATED: final, in place of deleting, so records keep their author.
+
+`statusReason` says why an account was suspended or deactivated.
+`mustChangePassword` marks a temporary password given by the Super Admin;
+`passwordChangedAt` is when the user last chose their own.
+
 ## The ledger
 
 `ledger_entries` holds every change to a saver's money:

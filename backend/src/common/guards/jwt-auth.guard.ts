@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -8,6 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { ALLOW_TEMPORARY_PASSWORD_KEY } from '../decorators/allow-temporary-password.decorator.js';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 import type { AccessTokenPayload, AuthUser } from '../types/auth-user.js';
 
@@ -16,6 +18,7 @@ import type { AccessTokenPayload, AuthUser } from '../types/auth-user.js';
  * marked @Public(). The user is loaded from the database on each request, so
  * a suspended user or a role change takes effect straight away. A session
  * opened on a registered device ends as soon as that device is deactivated.
+ * A user with a temporary password can only change it (and read /auth/me).
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -49,10 +52,27 @@ export class JwtAuthGuard implements CanActivate {
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, role: true, username: true, status: true },
+      select: {
+        id: true,
+        role: true,
+        username: true,
+        status: true,
+        mustChangePassword: true,
+      },
     });
     if (!user || user.status !== 'ACTIVE') {
       throw new UnauthorizedException('Account is not active');
+    }
+    if (
+      user.mustChangePassword &&
+      !this.reflector.getAllAndOverride<boolean>(ALLOW_TEMPORARY_PASSWORD_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    ) {
+      throw new ForbiddenException(
+        'Choose your own password first (POST /users/me/password)',
+      );
     }
 
     if (payload.did) {

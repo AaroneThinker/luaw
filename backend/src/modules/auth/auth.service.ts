@@ -8,6 +8,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { AccessTokenPayload } from '../../common/types/auth-user.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { DevicesService } from '../devices/devices.service.js';
@@ -28,6 +29,8 @@ export interface TokenPair {
 export interface LoginResult extends TokenPair {
   /** Only on the login that links a new device: keep the secret in secure storage. */
   device?: { id: string; secret: string };
+  /** A temporary password: send the user to choose their own before anything else. */
+  mustChangePassword: boolean;
 }
 
 const hashToken = (token: string) =>
@@ -146,9 +149,26 @@ export class AuthService {
     });
 
     const tokens = await this.issueTokens(user.id, randomUUID(), deviceId);
+    const result = { ...tokens, mustChangePassword: user.mustChangePassword };
     return linked
-      ? { ...tokens, device: { id: linked.deviceId, secret: linked.secret } }
-      : tokens;
+      ? { ...result, device: { id: linked.deviceId, secret: linked.secret } }
+      : result;
+  }
+
+  /** A new login session (token pair), e.g. after a password change. */
+  startSession(userId: string, deviceId?: string): Promise<TokenPair> {
+    return this.issueTokens(userId, randomUUID(), deviceId);
+  }
+
+  /** Ends every session of the user: their refresh tokens stop working. */
+  async endAllSessions(
+    userId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    await db.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
 
   /**
@@ -225,6 +245,7 @@ export class AuthService {
         email: true,
         phone: true,
         lastLoginAt: true,
+        mustChangePassword: true,
       },
     });
   }

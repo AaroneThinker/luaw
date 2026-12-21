@@ -22,10 +22,20 @@ production.
 | Method | Path | Who | What |
 | --- | --- | --- | --- |
 | GET | `/health` | public | API and database status |
-| POST | `/auth/login` | public | `{ identifier, password }`; identifier is username or email. Staff on a phone or POS terminal add `enrollmentCode` the first time, then `deviceId` + `deviceSecret` (see Devices below). Locks after 5 failed attempts for 15 min |
+| POST | `/auth/login` | public | `{ identifier, password }`; identifier is username or email. Staff on a phone or POS terminal add `enrollmentCode` the first time, then `deviceId` + `deviceSecret` (see Devices below). Locks after 5 failed attempts for 15 min. `mustChangePassword: true` means a temporary password: see Staff accounts below |
 | POST | `/auth/refresh` | public | `{ refreshToken }` → new token pair |
 | POST | `/auth/logout` | public | `{ refreshToken }` ends that login |
 | GET | `/auth/me` | any role | the signed-in user |
+| POST | `/users/me/password` | any role | `{ currentPassword, newPassword }` (8-128 characters); ends every session and returns a new token pair for this one. 5 a minute |
+| GET | `/users` | Super Admin | staff (Super Admins and Admins), A to Z; `?role=&status=&q=`; paged |
+| POST | `/users` | Super Admin | `{ fullName, username, phone, email? }` adds an Admin; returns `{ user, temporaryPassword }`, the password only this once |
+| GET | `/users/:id` | Super Admin | one staff member, with devices and cash in hand |
+| PATCH | `/users/:id` | Super Admin | edit an Admin's name, username, phone or email |
+| POST | `/users/:id/suspend` | Super Admin | `{ reason }`; their sessions end at once and they can't log in |
+| POST | `/users/:id/reactivate` | Super Admin | a suspended Admin works again |
+| POST | `/users/:id/deactivate` | Super Admin | `{ reason }`; deletes the Admin from use for good, with their devices. Refused (409) while they hold cash |
+| POST | `/users/:id/reset-password` | Super Admin | new temporary password (returned only now); unlocks them and ends their sessions |
+| POST | `/users/:id/unlock` | Super Admin | lifts a lockout after failed logins |
 | GET | `/accounts/me` | any role | own accounts per currency: `balance`, and `available` (the balance minus withdrawal requests not yet paid out) |
 | GET | `/accounts/me/:accountId/transactions` | any role | own history for one account, newest first; `?limit=20&cursor=` (404 if the account isn't yours) |
 | GET | `/notifications/me` | any role | own inbox, newest first, with an `unread` count; `?limit=&cursor=` |
@@ -130,6 +140,26 @@ Admin, time and place.
   the future or more than 30 days ago.
 - **Reprints** (`GET /collections/:id`) show the same balance as the
   original receipt (`balanceAfter`), not today's.
+
+## Staff accounts
+
+The Super Admin manages Admin accounts at `/users`. Super Admin accounts
+and savers aren't changed there (savers are under `/savers`).
+
+- **New Admins and password resets** get a 12-character temporary password,
+  shown to the Super Admin once and never stored readable. The login
+  response then has `mustChangePassword: true`. Until the Admin picks their
+  own password (`POST /users/me/password`), every other route returns 403,
+  except `GET /auth/me`.
+- **Suspending** takes effect on the next request: the user is checked on
+  every call, so their access tokens stop working and their sessions can't
+  be renewed. Reactivating undoes it.
+- **Deactivating** is the "delete": it is final, deactivates their devices
+  and ends their sessions, but keeps the account and every record they
+  made. It is refused while they still hold collected cash, which must be
+  handed over first.
+- **Changing your own password** ends all your sessions, on every device,
+  and gives this one a new token pair.
 
 ## Devices
 
