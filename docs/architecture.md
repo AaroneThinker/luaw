@@ -63,3 +63,15 @@ which portal opens, and the API enforces it on every request.
 6. **Terminal hardware sits behind one interface** in
    `mobile/lib/services/pos/`, so the POS brand can change without touching
    features.
+7. **Every number shown to a person separates thousands with commas**, in
+   the web app, the mobile app, printed receipts, SMS, notifications and PDF
+   statements. Each part has one formatter and nothing formats numbers by
+   hand: `Money.format()` in the backend, `web/src/lib/format.ts`, and
+   `mobile/lib/core/utils/format.dart`. Amount boxes add commas as the person
+   types and strip them before sending.
+
+   **What gets commas:** amounts, balances, totals, counts, limits and any other
+   quantity: `UGX 350,000`, `USD 1,234.50`, `2,418 savers`.
+   **What never does:** identifiers, shown exactly as stored: account and
+   customer numbers (`UGX-482910375`), receipt numbers, phone numbers, national
+   IDs, PINs and OTP codes, years and dates, GPS coordinates.

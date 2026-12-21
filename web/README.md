@@ -39,7 +39,7 @@ hooks, Zod schemas) lives in its folder, so a change touches one place.
 src/
 ├── app/                  # router, role guards, providers, the two layouts
 ├── components/ui/        # shared shadcn/ui components
-├── lib/                  # API client (Axios + token refresh), money formatting, utils
+├── lib/                  # API client (Axios + token refresh), format.ts, utils
 └── features/
     ├── auth/             # login, forgot password (shared by both portals)
     ├── saver/            # the saver portal (/my)
@@ -63,6 +63,26 @@ src/
         ├── users/            # Admin accounts and roles (Super Admin)
         └── audit-log/
 ```
+
+## Numbers
+
+Every number on screen separates thousands with commas. Use
+[`src/lib/format.ts`](src/lib/format.ts), never `toLocaleString()` or your own
+code:
+
+| Need | Use |
+| --- | --- |
+| Show an amount | `formatAmount(balance, currency)` → `UGX 350,000` (or the API's `balanceFormatted`) |
+| Show a count or other number | `formatNumber(2418)` → `2,418` |
+| Amount box (commas as you type) | `formatAmountInput(text, decimals)` on change, `parseAmountInput(text, decimals)` before sending |
+
+**What gets commas:** amounts, balances, totals, counts, limits and any other
+quantity: `UGX 350,000`, `USD 1,234.50`, `2,418 savers`.
+**What never does:** identifiers, shown exactly as stored: account and
+customer numbers (`UGX-482910375`), receipt numbers, phone numbers, national
+IDs, PINs and OTP codes, years and dates, GPS coordinates.
+
+The tests are in `src/lib/format.test.ts` (Vitest).
 
 ## API the saver portal uses
 

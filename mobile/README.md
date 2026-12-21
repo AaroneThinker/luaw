@@ -10,7 +10,7 @@ One role-based Flutter app for Android and iOS:
   terminals** (brand not chosen yet).
 
 Not built yet; the folders below are the agreed layout. Run
-`flutter create . --org com.luaw --platforms android,ios` in this folder to add
+`flutter create . --org com.luaw --project-name luaw --platforms android,ios` in this folder to add
 the platform projects when work starts.
 
 ## Layout
@@ -23,7 +23,7 @@ lib/
 │   ├── config/       # environments, flavours
 │   ├── storage/      # Drift (SQLite) database and the offline sync queue
 │   ├── theme/        # normal and compact (POS terminal) layouts
-│   └── utils/        # money formatting (amounts are strings from the API)
+│   └── utils/        # format.dart: commas in every number (amounts are strings from the API)
 ├── features/
 │   ├── auth/         # login, register (self-registration), OTP
 │   ├── saver/        # dashboard, withdraw request,
@@ -41,6 +41,26 @@ lib/
     ├── sync/         # pushes queued records; each has an idempotency key
     └── push/         # FCM
 ```
+
+## Numbers
+
+Every number on screen and on printed receipts separates thousands with
+commas. Use [`lib/core/utils/format.dart`](lib/core/utils/format.dart), never
+your own code:
+
+| Need | Use |
+| --- | --- |
+| Show an amount | `formatAmount(balance, currency)` → `UGX 350,000` (or the API's `balanceFormatted`) |
+| Show a count or other number | `formatNumber(18)` → `18`, `formatNumber(2418)` → `2,418` |
+| Amount box on the keypad (commas as you type) | `formatAmountInput(text, decimals)` on change, `parseAmountInput(text, decimals)` before saving |
+
+**What gets commas:** amounts, balances, totals, counts, limits and any other
+quantity: `UGX 350,000`, `USD 1,234.50`, `2,418 savers`.
+**What never does:** identifiers, shown exactly as stored: account and
+customer numbers (`UGX-482910375`), receipt numbers, phone numbers, national
+IDs, PINs and OTP codes, years and dates, GPS coordinates.
+
+Tests: `test/core/utils/format_test.dart`.
 
 Key packages: drift, dio, flutter_secure_storage, local_auth, geolocator,
 mobile_scanner, nfc_manager, esc_pos_utils / blue_thermal_printer,
