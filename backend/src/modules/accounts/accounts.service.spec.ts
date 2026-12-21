@@ -39,6 +39,10 @@ describe('AccountsService.history', () => {
     const page = await service.history('saver-1', 'acc-1', undefined, 2);
 
     expect(page.items.map((i) => i.amount)).toEqual(['50000', '20000']);
+    expect(page.items.map((i) => i.amountFormatted)).toEqual([
+      '50,000',
+      '20,000',
+    ]);
     expect(page.nextCursor).toBe('e2');
     expect(prisma.ledgerEntry.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -309,6 +309,7 @@ describe('LUAW API (e2e)', () => {
           id: accountId,
           currency: 'UGX',
           balance: '300000',
+          balanceFormatted: '300,000',
         }),
       ]);
     });

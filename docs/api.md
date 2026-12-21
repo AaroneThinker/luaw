@@ -6,7 +6,10 @@ production.
 ## Conventions
 
 - JSON in and out. Unknown fields in a request body are rejected (400).
-- Money amounts are strings, with the currency's decimals (`"350000"` for UGX).
+- Money amounts are strings, with the currency's decimals (`"350000"` for UGX),
+  for calculating. Each comes with a `...Formatted` copy for display, with
+  thousands separated by commas (`"balance": "350000"`,
+  `"balanceFormatted": "350,000"`). Show the formatted one; never parse it.
 - Auth: `Authorization: Bearer <accessToken>`. Every route needs it unless
   marked public below.
 - Access tokens last 15 minutes. Swap the refresh token at `/auth/refresh`;

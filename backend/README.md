@@ -60,6 +60,8 @@ src/
 - Any change to money runs inside `prisma.$transaction(...)` together with
   its `AuditLogsService.record(..., tx)` call.
 - Money is `Prisma.Decimal` in code, `DECIMAL(18,2)` in MySQL and a string in
-  JSON. Never `number`.
+  JSON. Never `number`. Every amount in a response also gets a
+  `...Formatted` field from `Money.format()` (`"350,000"`), and any text
+  people read (SMS, notifications, receipts) uses `Money.format()` too.
 - Endpoints the mobile app may retry (collections, sync) take an
   idempotency key and must be safe to call twice.

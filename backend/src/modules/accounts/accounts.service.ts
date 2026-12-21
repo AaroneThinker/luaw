@@ -20,16 +20,17 @@ export class AccountsService {
     });
     const balances = await this.ledger.balances(accounts.map((a) => a.id));
 
-    return accounts.map((a) => ({
-      id: a.id,
-      accountNumber: a.accountNumber,
-      currency: a.currencyCode,
-      status: a.status,
-      balance: Money.toApi(
-        balances.get(a.id) ?? Money.zero(),
-        a.currency.decimalPlaces,
-      ),
-    }));
+    return accounts.map((a) => {
+      const balance = balances.get(a.id) ?? Money.zero();
+      return {
+        id: a.id,
+        accountNumber: a.accountNumber,
+        currency: a.currencyCode,
+        status: a.status,
+        balance: Money.toApi(balance, a.currency.decimalPlaces),
+        balanceFormatted: Money.format(balance, a.currency.decimalPlaces),
+      };
+    });
   }
 
   /**
@@ -73,6 +74,7 @@ export class AccountsService {
       items: page.items.map((e) => ({
         ...e,
         amount: Money.toApi(e.amount, account.currency.decimalPlaces),
+        amountFormatted: Money.format(e.amount, account.currency.decimalPlaces),
       })),
     };
   }
