@@ -36,6 +36,8 @@ src/
 │   ├── decorators/     # @Public(), @Roles(), @CurrentUser()
 │   ├── guards/         # JwtAuthGuard (global), RolesGuard (global)
 │   ├── money/          # Decimal helpers; amounts leave the API as strings
+│   ├── security/       # temporary passwords, device idle lock
+│   ├── storage/        # FileStorage for uploads (local disk; S3 later)
 │   └── types/
 └── modules/            # one folder per feature
     ├── auth/           # login (username or email), refresh rotation, lockout   ✔
@@ -47,7 +49,7 @@ src/
     ├── otp/            # SMS codes: forgot password, phone confirmation         ✔
     ├── pin-login/      # PIN and fingerprint login on staff devices             ✔
     ├── health/                                                                  ✔
-    ├── savers/         # registration (field, web, self), approval, search, cards ✔
+    ├── savers/         # registration (field, web, self), approval, search, cards, photos ✔
     ├── collections/    # record cash, receipts, limits and approval              ✔
     ├── devices/        # register, link with a setup code, deactivate lost ones   ✔
     ├── sync/           # offline queue upload, saver download for offline use    ✔

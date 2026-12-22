@@ -192,8 +192,10 @@ model SaverProfile {
   userId                String    @unique @db.Char(36)
   customerNumber        String    @unique @db.VarChar(20)
   nationalId            String?   @unique @db.VarChar(30)
-  photoUrl              String?   @db.VarChar(500)
-  nationalIdPhotoUrl    String?   @db.VarChar(500)
+  // Where the uploaded photo and national ID image are kept in file storage
+  // (e.g. savers/<id>/photo-<uuid>.jpg). The API serves them to staff.
+  photoKey              String?   @db.VarChar(500)
+  nationalIdPhotoKey    String?   @db.VarChar(500)
   nextOfKinName         String?   @db.VarChar(150)
   nextOfKinPhone        String?   @db.VarChar(20)
   nextOfKinRelationship String?   @db.VarChar(50)

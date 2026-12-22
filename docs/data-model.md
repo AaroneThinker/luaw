@@ -70,6 +70,14 @@ made on the device: `collections`, `cash_handovers`, and field registrations
 in `saver_profiles` (with `deviceId` and `registeredAt`, the time on the
 device). Syncing the same record twice saves it once.
 
+## Files
+
+Saver photos and national ID images are files, not database rows:
+`saver_profiles.photoKey` and `nationalIdPhotoKey` hold where each is kept
+in file storage (`savers/<user id>/photo-<uuid>.jpg`). For now that is a
+folder on the server (`UPLOADS_DIR`); an S3-compatible store can replace it
+behind the same `FileStorage` interface.
+
 ## Collections and limits
 
 A collection saves the cash taken (`collections`) and its ledger entry

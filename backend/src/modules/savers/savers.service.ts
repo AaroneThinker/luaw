@@ -16,6 +16,7 @@ import { BCRYPT_ROUNDS } from '../auth/auth.service.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { OtpService } from '../otp/otp.service.js';
+import { photoUrl } from './saver-photos.service.js';
 import type {
   CreateSaverDto,
   ListSaversQueryDto,
@@ -277,8 +278,8 @@ export class SaversService {
       nfcCardUid: p?.nfcCardUid ?? null,
       nationalId: p?.nationalId ?? null,
       area: p?.area ?? null,
-      photoUrl: p?.photoUrl ?? null,
-      nationalIdPhotoUrl: p?.nationalIdPhotoUrl ?? null,
+      photoUrl: photoUrl(user.id, 'photo', p?.photoKey),
+      nationalIdPhotoUrl: photoUrl(user.id, 'id-photo', p?.nationalIdPhotoKey),
       nextOfKin: {
         name: p?.nextOfKinName ?? null,
         phone: p?.nextOfKinPhone ?? null,

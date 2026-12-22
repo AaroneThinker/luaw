@@ -72,6 +72,14 @@ export class EnvironmentVariables {
   @IsTimeZone()
   BUSINESS_TIMEZONE = 'Africa/Kampala';
 
+  /**
+   * Folder for uploaded files (saver photos, national ID images). Relative
+   * paths are from where the API is started. Back it up with the database.
+   */
+  @IsString()
+  @MinLength(1)
+  UPLOADS_DIR = './uploads';
+
   /** Printed at the top of saver statements. */
   @IsString()
   @MinLength(1)

@@ -13,6 +13,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CollectionsService } from '../collections/collections.service.js';
 import { CreateSaverDto } from '../savers/dto/saver.dto.js';
+import { photoUrl } from '../savers/saver-photos.service.js';
 import { SaversService } from '../savers/savers.service.js';
 import {
   SyncCollectionDto,
@@ -134,6 +135,7 @@ export class SyncService {
             nfcCardUid: true,
             area: true,
             idempotencyKey: true,
+            photoKey: true,
           },
         },
         accounts: {
@@ -157,6 +159,9 @@ export class SyncService {
         qrCode: p?.qrCode ?? null,
         nfcCardUid: p?.nfcCardUid ?? null,
         area: p?.area ?? null,
+        // So collectors can see who they are serving; the app fetches and
+        // caches it while online. The URL changes when the photo does.
+        photoUrl: photoUrl(u.id, 'photo', p?.photoKey),
         // Lets the device match a saver it registered offline.
         registrationKey: p?.idempotencyKey ?? null,
         accounts: accounts.map((a) => ({

@@ -73,6 +73,11 @@ production.
 | POST | `/savers/:id/phone-verification` | Super Admin, Admin | texts a code to the saver's phone, e.g. while registering them in the field |
 | POST | `/savers/:id/phone-verification/confirm` | Super Admin, Admin | `{ code }` the saver read out; marks their phone confirmed |
 | PUT | `/savers/:id/nfc-card` | Super Admin, Admin | `{ nfcCardUid }` links a new NFC card, replacing the old one |
+| PUT | `/savers/:id/photo`, `/savers/:id/id-photo` | Super Admin, Admin | multipart, field `file`: adds or replaces the saver's photo or national ID image |
+| GET | `/savers/:id/photo`, `/savers/:id/id-photo` | Super Admin, Admin | the image |
+| DELETE | `/savers/:id/photo`, `/savers/:id/id-photo` | Super Admin, Admin | removes it |
+| PUT | `/savers/register/:id/photo`, `/savers/register/:id/id-photo` | public | the same, from the app within 24 hours of signing up, while pending |
+| GET | `/savers/me/photo`, `/savers/me/id-photo` | saver | your own image |
 | POST | `/collections` | Super Admin, Admin | record cash collected; returns the receipt. See below |
 | GET | `/collections` | Super Admin, Admin | newest first; `?from=&to=&saverId=&currency=&status=`, Super Admin also `&agentId=`; Admins only ever get their own; paged |
 | GET | `/collections/:id` | Super Admin, Admin | one receipt, to reprint it (404 for another Admin's) |
@@ -141,6 +146,30 @@ device saved with the registration is the one the Admin logged in on.
   SMS code at `/auth/password-reset` before their first login, which also
   confirms their phone. The Admin can confirm the phone on the spot with
   `/savers/:id/phone-verification`.
+
+## Saver photos and ID images
+
+Each saver can have a photo (`photo`) and a picture of their national ID
+(`id-photo`). Send them as `multipart/form-data` with the image in a field
+named `file`.
+
+- **JPEG, PNG or WebP, at most 5 MB.** The type is read from the file's own
+  bytes, not its name. Anything else is a 400; too big is a 413. The app
+  shrinks camera photos before sending (about 1200 px is plenty).
+- **A new upload replaces the old image**; the old file is deleted.
+- **Who can see them:** staff, and the saver their own (`/savers/me/...`).
+  There are no public links. Saver details and the offline saver download
+  (`/sync/savers`, photo only) give `photoUrl` and `nationalIdPhotoUrl`,
+  API paths to fetch with the usual bearer token. The `?v=` part changes
+  with each upload, so the app can cache by URL.
+- **Field registrations** made offline sync first; the app sends the photos
+  once the sync has given it the saver's id.
+- **Sign-ups from the app** send theirs to `/savers/register/:id/...` (the
+  id from the sign-up) within 24 hours, while still pending.
+
+Audited as `saver.photo_set`, `saver.photo_removed`, `saver.id_photo_set`
+and `saver.id_photo_removed`. Files are kept in `UPLOADS_DIR` on the
+server: back it up with the database.
 
 ## Recording collections
 
@@ -454,7 +483,6 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 
 ## Next
 
-Photo uploads for savers,
-reversal requests, withdrawal requests made by an Admin for a saver without
+Reversal requests, withdrawal requests made by an Admin for a saver without
 the app, OTP check at payout, statements emailed or sent each month on a
 schedule.

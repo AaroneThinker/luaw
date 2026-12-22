@@ -12,6 +12,9 @@ coverage/
 .env.*
 !.env.example
 
+# Uploaded files from local runs (saver photos, ID images)
+backend/uploads/
+
 # Prisma generated client (rebuilt by `npm install` / `npm run db:generate`)
 backend/src/generated/
 

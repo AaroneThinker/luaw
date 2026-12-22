@@ -209,6 +209,95 @@ describe('LUAW API (e2e)', () => {
       await logIn().expect(200);
     });
 
+    it('takes photos at sign-up and from staff, and serves them only to staff and the saver', async () => {
+      // A 1x1 PNG.
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      );
+      const saver = {
+        fullName: `Photo Saver ${suffix}`,
+        phone: `+256${digits()}`,
+        username: `photo${suffix}`,
+        password: 'a-long-passphrase',
+        currencies: ['UGX'],
+      };
+      const signUp = await request(app.getHttpServer())
+        .post('/api/v1/savers/register')
+        .send(saver)
+        .expect(201);
+      const id = signUp.body.id as string;
+      created.push(id);
+
+      // From the app, straight after signing up.
+      const uploaded = await request(app.getHttpServer())
+        .put(`/api/v1/savers/register/${id}/photo`)
+        .attach('file', png, 'face.png')
+        .expect(200);
+      expect(uploaded.body).toMatchObject({
+        contentType: 'image/png',
+        bytes: png.length,
+      });
+
+      // Checked by the bytes, not the name; and at most 5 MB.
+      await request(app.getHttpServer())
+        .put(`/api/v1/savers/register/${id}/id-photo`)
+        .attach('file', Buffer.from('not an image'), 'id.png')
+        .expect(400);
+      await asAdmin('put', `/savers/${id}/id-photo`)
+        .attach('file', Buffer.alloc(5 * 1024 * 1024 + 1), 'huge.jpg')
+        .expect(413);
+      await asAdmin('put', `/savers/${id}/passport`)
+        .attach('file', png, 'x.png')
+        .expect(404);
+
+      const details = await asAdmin('get', `/savers/${id}`).expect(200);
+      expect(details.body.photoUrl).toBe(uploaded.body.url);
+      expect(details.body.nationalIdPhotoUrl).toBeNull();
+      const image = await request(app.getHttpServer())
+        .get(details.body.photoUrl)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(image.headers['content-type']).toBe('image/png');
+      expect(image.headers['cache-control']).toContain('private');
+      expect(Buffer.compare(image.body, png)).toBe(0);
+      // Not for anyone without a login.
+      await request(app.getHttpServer()).get(details.body.photoUrl).expect(401);
+
+      // Once approved, sign-up uploads are closed; staff can still change it.
+      await asAdmin('post', `/savers/${id}/approve`).expect(200);
+      await request(app.getHttpServer())
+        .put(`/api/v1/savers/register/${id}/photo`)
+        .attach('file', png, 'face.png')
+        .expect(403);
+      const replaced = await asAdmin('put', `/savers/${id}/photo`)
+        .attach('file', png, 'face.png')
+        .expect(200);
+      expect(replaced.body.url).not.toBe(uploaded.body.url);
+
+      // The saver sees their own photo.
+      const saverToken = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ identifier: saver.username, password: saver.password })
+          .expect(200)
+      ).body.accessToken;
+      await request(app.getHttpServer())
+        .get('/api/v1/savers/me/photo')
+        .set('Authorization', `Bearer ${saverToken}`)
+        .expect(200);
+      await request(app.getHttpServer())
+        .get(`/api/v1/savers/${id}/photo`)
+        .set('Authorization', `Bearer ${saverToken}`)
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .delete(`/api/v1/savers/${id}/photo`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(204);
+      await asAdmin('get', `/savers/${id}/photo`).expect(404);
+    });
+
     it('refuses a phone number that is already registered', async () => {
       const phone = `+256${digits()}`;
       const first = await asAdmin('post', '/savers')
