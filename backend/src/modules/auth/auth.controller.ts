@@ -1,4 +1,5 @@
 import { AllowTemporaryPassword } from '../../common/decorators/allow-temporary-password.decorator.js';
+import { AllowWithoutPin } from '../../common/decorators/allow-without-pin.decorator.js';
 import { Body, Controller, Get, HttpCode, Ip, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -39,6 +40,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @AllowTemporaryPassword()
+  @AllowWithoutPin()
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user.id);

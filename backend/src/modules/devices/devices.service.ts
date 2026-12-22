@@ -271,6 +271,11 @@ export class DevicesService {
         lastSeenAt: now,
         enrollmentCodeHash: null,
         enrollmentExpiresAt: null,
+        // A new install: a fingerprint key from the old one no longer applies.
+        biometricPublicKey: null,
+        biometricKeyAddedAt: null,
+        challengeHash: null,
+        challengeExpiresAt: null,
       },
     });
     if (count === 0) throw invalid;
@@ -293,6 +298,35 @@ export class DevicesService {
       where: { id: deviceId },
       data: { lastSeenAt: new Date() },
     });
+  }
+
+  /**
+   * PIN and fingerprint login: the device id and secret say who is logging
+   * in. Returns the device's Admin and its fingerprint key, if any.
+   */
+  async authenticate(deviceId: string, secret: string) {
+    const device = await this.prisma.device.findFirst({
+      where: { id: deviceId, status: 'ACTIVE' },
+      select: {
+        id: true,
+        agentId: true,
+        secretHash: true,
+        biometricPublicKey: true,
+      },
+    });
+    if (
+      !device?.secretHash ||
+      !hashesMatch(device.secretHash, sha256(secret))
+    ) {
+      throw new UnauthorizedException(
+        'This device is not linked or has been deactivated. Log in with your password.',
+      );
+    }
+    return {
+      id: device.id,
+      agentId: device.agentId,
+      biometricPublicKey: device.biometricPublicKey,
+    };
   }
 
   /** True while the device belongs to the user and is active. Used on token refresh. */
@@ -377,6 +411,7 @@ function toView(d: DeviceWithAgent) {
     status: d.status,
     agent: d.agent,
     linked: d.secretHash !== null,
+    biometricLogin: d.biometricPublicKey !== null,
     enrolledAt: d.enrolledAt,
     setupCodePending:
       d.enrollmentCodeHash !== null &&

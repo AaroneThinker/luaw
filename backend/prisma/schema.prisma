@@ -151,7 +151,11 @@ model User {
   mustChangePassword  Boolean    @default(false)
   passwordChangedAt   DateTime?
   statusReason        String?    @db.VarChar(255) // why the account was suspended or deactivated
+  // Staff log in on their linked device with a 6-digit PIN (required for
+  // Admins). Wrong PINs count up; at the limit only a password login works.
   pinHash             String?    @db.VarChar(255)
+  pinSetAt            DateTime?
+  pinFailedAttempts   Int        @default(0)
   failedLoginAttempts Int        @default(0)
   lockedUntil         DateTime?
   lastLoginAt         DateTime?
@@ -523,6 +527,13 @@ model Device {
   deactivatedAt       DateTime?
   deactivatedById     String?      @db.Char(36)
   deactivationReason  String?      @db.VarChar(255)
+  // Fingerprint / Face ID login: the public half of a key pair kept in the
+  // device's secure hardware behind the biometric check (EC P-256, SPKI,
+  // base64). The device signs a one-time challenge to log in.
+  biometricPublicKey  String?      @db.VarChar(255)
+  biometricKeyAddedAt DateTime?
+  challengeHash       String?      @db.Char(64) // SHA-256 of the live login challenge
+  challengeExpiresAt  DateTime?
   createdAt           DateTime     @default(now())
 
   agent              User           @relation("DeviceAgent", fields: [agentId], references: [id])

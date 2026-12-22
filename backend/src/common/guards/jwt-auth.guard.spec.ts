@@ -38,6 +38,13 @@ describe('JwtAuthGuard', () => {
   });
 
   it('puts the session device on the request', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'agent-1',
+      role: 'ADMIN',
+      username: 'agent',
+      status: 'ACTIVE',
+      pinSetAt: new Date(),
+    });
     prisma.device.findFirst.mockResolvedValue({ id: 'dev-1' });
     const { request, ctx } = contextFor(
       await jwt.signAsync({ sub: 'agent-1', did: 'dev-1' }),
@@ -73,6 +80,35 @@ describe('JwtAuthGuard', () => {
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     allowed.add('allowTemporaryPassword');
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
+  });
+
+  it('makes an Admin on a device choose a PIN before anything else', async () => {
+    prisma.device.findFirst.mockResolvedValue({ id: 'dev-1' });
+    const { ctx } = contextFor(
+      await jwt.signAsync({ sub: 'agent-1', did: 'dev-1' }),
+    );
+    await expect(guard.canActivate(ctx)).rejects.toThrow(
+      new ForbiddenException('Choose a PIN for this app first (PUT /auth/pin)'),
+    );
+    allowed.add('allowWithoutPin');
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+  });
+
+  it('needs no PIN on the web or for a Super Admin', async () => {
+    const web = contextFor(await jwt.signAsync({ sub: 'agent-1' }));
+    await expect(guard.canActivate(web.ctx)).resolves.toBe(true);
+
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'boss-1',
+      role: 'SUPER_ADMIN',
+      username: 'boss',
+      status: 'ACTIVE',
+    });
+    prisma.device.findFirst.mockResolvedValue({ id: 'dev-1' });
+    const device = contextFor(
+      await jwt.signAsync({ sub: 'boss-1', did: 'dev-1' }),
+    );
+    await expect(guard.canActivate(device.ctx)).resolves.toBe(true);
   });
 
   it('refuses a suspended user straight away', async () => {

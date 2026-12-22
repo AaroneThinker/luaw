@@ -31,6 +31,8 @@ export interface LoginResult extends TokenPair {
   device?: { id: string; secret: string };
   /** A temporary password: send the user to choose their own before anything else. */
   mustChangePassword: boolean;
+  /** An Admin on a linked device with no PIN yet: send them to choose one (PUT /auth/pin). */
+  mustSetPin: boolean;
 }
 
 const hashToken = (token: string) =>
@@ -136,6 +138,8 @@ export class AuthService {
       data: {
         failedLoginAttempts: 0,
         lockedUntil: null,
+        // The password works again after too many wrong PINs.
+        pinFailedAttempts: 0,
         lastLoginAt: new Date(),
       },
     });
@@ -149,7 +153,12 @@ export class AuthService {
     });
 
     const tokens = await this.issueTokens(user.id, randomUUID(), deviceId);
-    const result = { ...tokens, mustChangePassword: user.mustChangePassword };
+    const result = {
+      ...tokens,
+      mustChangePassword: user.mustChangePassword,
+      mustSetPin:
+        user.role === 'ADMIN' && deviceId !== undefined && !user.pinSetAt,
+    };
     return linked
       ? { ...result, device: { id: linked.deviceId, secret: linked.secret } }
       : result;
@@ -247,6 +256,7 @@ export class AuthService {
         phoneVerifiedAt: true,
         lastLoginAt: true,
         mustChangePassword: true,
+        pinSetAt: true,
       },
     });
   }

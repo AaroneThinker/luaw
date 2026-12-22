@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import * as bcrypt from 'bcrypt';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
@@ -224,6 +224,7 @@ describe('LUAW API (e2e)', () => {
   describe('collections', () => {
     const suffix = randomUUID().slice(0, 8);
     const agentPassword = 'agent-pass-123';
+    const agentPin = '482915';
     let prisma: PrismaService;
     let superToken: string;
     let agentToken: string;
@@ -288,6 +289,18 @@ describe('LUAW API (e2e)', () => {
       expect(deviceId).toBe(registered.body.id);
       agentToken = linked.body.accessToken;
       agentRefresh = linked.body.refreshToken;
+
+      // An Admin on a device must choose a PIN before anything else.
+      expect(linked.body.mustSetPin).toBe(true);
+      await request(app.getHttpServer())
+        .get('/api/v1/collections')
+        .set('Authorization', `Bearer ${agentToken}`)
+        .expect(403);
+      await request(app.getHttpServer())
+        .put('/api/v1/auth/pin')
+        .set('Authorization', `Bearer ${agentToken}`)
+        .send({ password: agentPassword, pin: agentPin })
+        .expect(200);
 
       const saver = await request(app.getHttpServer())
         .post('/api/v1/savers')
@@ -478,6 +491,126 @@ describe('LUAW API (e2e)', () => {
           });
       await login({ deviceId, deviceSecret }).expect(200);
       await login({ deviceId, deviceSecret: 'x'.repeat(43) }).expect(401);
+    });
+
+    describe('PIN and fingerprint login', () => {
+      const pinLogin = (pin: string, secret = deviceSecret) =>
+        request(app.getHttpServer())
+          .post('/api/v1/auth/pin-login')
+          .send({ deviceId, deviceSecret: secret, pin });
+
+      it('refuses a PIN that is easy to guess or a wrong password', async () => {
+        const setPin = (body: object) =>
+          request(app.getHttpServer())
+            .put('/api/v1/auth/pin')
+            .set('Authorization', `Bearer ${agentToken}`)
+            .send(body);
+        const weak = await setPin({
+          password: agentPassword,
+          pin: '123456',
+        }).expect(400);
+        expect(weak.body.message).toMatch(/too easy to guess/);
+        await setPin({ password: 'wrong-password', pin: '739104' }).expect(400);
+        await setPin({ password: agentPassword, pin: '12345' }).expect(400);
+      });
+
+      it('logs in on the device with the PIN, and counts wrong PINs', async () => {
+        const ok = await pinLogin(agentPin).expect(200);
+        expect(ok.body.mustSetPin).toBe(false);
+        const session = JSON.parse(
+          Buffer.from(
+            ok.body.accessToken.split('.')[1],
+            'base64url',
+          ).toString(),
+        );
+        expect(session).toMatchObject({ sub: agentId, did: deviceId });
+
+        const wrong = await pinLogin('739104').expect(401);
+        expect(wrong.body.message).toBe('Wrong PIN. 4 tries left.');
+        // The right PIN clears the count.
+        await pinLogin(agentPin).expect(200);
+
+        // A PIN alone is no use without the device's secret.
+        await pinLogin(agentPin, 'x'.repeat(43)).expect(401);
+      });
+
+      it('logs in with a fingerprint key that signs a one-time challenge', async () => {
+        const { publicKey, privateKey } = generateKeyPairSync('ec', {
+          namedCurve: 'prime256v1',
+        });
+        const spki = publicKey
+          .export({ format: 'der', type: 'spki' })
+          .toString('base64');
+        await request(app.getHttpServer())
+          .put('/api/v1/auth/biometric-key')
+          .set('Authorization', `Bearer ${agentToken}`)
+          .send({ publicKey: spki, pin: agentPin })
+          .expect(200);
+
+        const challenge = async () =>
+          (
+            await request(app.getHttpServer())
+              .post('/api/v1/auth/biometric-login/challenge')
+              .send({ deviceId, deviceSecret })
+              .expect(200)
+          ).body.challenge as string;
+        const login = (c: string, key = privateKey) =>
+          request(app.getHttpServer())
+            .post('/api/v1/auth/biometric-login')
+            .send({
+              deviceId,
+              deviceSecret,
+              challenge: c,
+              signature: sign('sha256', Buffer.from(c), key).toString('base64'),
+            });
+
+        const c1 = await challenge();
+        const ok = await login(c1).expect(200);
+        expect(ok.body.accessToken).toBeTruthy();
+        // Each challenge works once.
+        await login(c1).expect(401);
+        // Another key can't sign for this device.
+        const other = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+        await login(await challenge(), other.privateKey).expect(401);
+
+        const shown = await request(app.getHttpServer())
+          .get(`/api/v1/devices/${deviceId}`)
+          .set('Authorization', `Bearer ${superToken}`)
+          .expect(200);
+        expect(shown.body.biometricLogin).toBe(true);
+
+        await request(app.getHttpServer())
+          .delete('/api/v1/auth/biometric-key')
+          .set('Authorization', `Bearer ${agentToken}`)
+          .expect(204);
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/biometric-login/challenge')
+          .send({ deviceId, deviceSecret })
+          .expect(401);
+      });
+
+      it('needs the password after 5 wrong PINs, and the password clears it', async () => {
+        // Four wrong already (kept under the 10-a-minute limit on this route).
+        await prisma.user.update({
+          where: { id: agentId },
+          data: { pinFailedAttempts: 4 },
+        });
+        const last = await pinLogin('739104').expect(401);
+        expect(last.body.message).toMatch(/Too many wrong PINs/);
+        const locked = await pinLogin(agentPin).expect(401);
+        expect(locked.body.message).toMatch(/Too many wrong PINs/);
+
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({
+            identifier: `agent${suffix}`,
+            password: agentPassword,
+            deviceId,
+            deviceSecret,
+          })
+          .expect(200);
+        await pinLogin(agentPin).expect(200);
+      });
     });
 
     it('syncs an offline queue: a new saver and a collection for them, safely resent', async () => {

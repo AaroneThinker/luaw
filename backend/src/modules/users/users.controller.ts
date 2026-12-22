@@ -12,6 +12,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AllowTemporaryPassword } from '../../common/decorators/allow-temporary-password.decorator.js';
+import { AllowWithoutPin } from '../../common/decorators/allow-without-pin.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
 import type { AuthUser } from '../../common/types/auth-user.js';
@@ -34,6 +35,7 @@ export class UsersController {
 
   /** Change your own password (any role). Returns a new token pair; other sessions end. */
   @AllowTemporaryPassword()
+  @AllowWithoutPin()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('me/password')
   @HttpCode(200)

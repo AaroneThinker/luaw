@@ -27,6 +27,12 @@ a `status`:
 `mustChangePassword` marks a temporary password given by the Super Admin;
 `passwordChangedAt` is when the user last chose their own.
 
+Staff log in on their linked devices with a PIN: `pinHash` (bcrypt),
+`pinSetAt`, and `pinFailedAttempts` (wrong PINs in a row; at 5 only the
+password works). A device can also hold `biometricPublicKey` for
+fingerprint / Face ID login, with `challengeHash` and `challengeExpiresAt`
+for the one live login challenge.
+
 ## The ledger
 
 `ledger_entries` holds every change to a saver's money:

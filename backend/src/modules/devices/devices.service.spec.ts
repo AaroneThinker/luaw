@@ -123,6 +123,8 @@ describe('DevicesService', () => {
       expect(data).toMatchObject({
         secretHash: sha256(secret),
         enrollmentCodeHash: null,
+        biometricPublicKey: null,
+        challengeHash: null,
       });
     });
 
@@ -176,6 +178,43 @@ describe('DevicesService', () => {
       await expect(
         service.verifyLogin('dev-1', 'the-secret', 'agent-1'),
       ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('authenticate', () => {
+    it("finds the device's Admin from the id and secret", async () => {
+      prisma.device.findFirst.mockResolvedValue({
+        id: 'dev-1',
+        agentId: 'agent-1',
+        secretHash: sha256('the-secret'),
+        biometricPublicKey: null,
+      });
+      await expect(
+        service.authenticate('dev-1', 'the-secret'),
+      ).resolves.toEqual({
+        id: 'dev-1',
+        agentId: 'agent-1',
+        biometricPublicKey: null,
+      });
+      expect(prisma.device.findFirst.mock.calls[0][0].where).toEqual({
+        id: 'dev-1',
+        status: 'ACTIVE',
+      });
+    });
+
+    it('refuses a wrong secret or a deactivated device', async () => {
+      prisma.device.findFirst.mockResolvedValueOnce({
+        id: 'dev-1',
+        agentId: 'agent-1',
+        secretHash: sha256('the-secret'),
+      });
+      await expect(service.authenticate('dev-1', 'guess')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      prisma.device.findFirst.mockResolvedValueOnce(null);
+      await expect(service.authenticate('dev-1', 'the-secret')).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
   });
 

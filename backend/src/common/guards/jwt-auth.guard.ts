@@ -10,6 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ALLOW_TEMPORARY_PASSWORD_KEY } from '../decorators/allow-temporary-password.decorator.js';
+import { ALLOW_WITHOUT_PIN_KEY } from '../decorators/allow-without-pin.decorator.js';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 import type { AccessTokenPayload, AuthUser } from '../types/auth-user.js';
 
@@ -19,6 +20,7 @@ import type { AccessTokenPayload, AuthUser } from '../types/auth-user.js';
  * a suspended user or a role change takes effect straight away. A session
  * opened on a registered device ends as soon as that device is deactivated.
  * A user with a temporary password can only change it (and read /auth/me).
+ * An Admin on a linked device must choose a PIN before anything else.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -58,6 +60,7 @@ export class JwtAuthGuard implements CanActivate {
         username: true,
         status: true,
         mustChangePassword: true,
+        pinSetAt: true,
       },
     });
     if (!user || user.status !== 'ACTIVE') {
@@ -82,6 +85,18 @@ export class JwtAuthGuard implements CanActivate {
       });
       if (!device) {
         throw new UnauthorizedException('This device has been deactivated');
+      }
+      if (
+        user.role === 'ADMIN' &&
+        !user.pinSetAt &&
+        !this.reflector.getAllAndOverride<boolean>(ALLOW_WITHOUT_PIN_KEY, [
+          context.getHandler(),
+          context.getClass(),
+        ])
+      ) {
+        throw new ForbiddenException(
+          'Choose a PIN for this app first (PUT /auth/pin)',
+        );
       }
     }
 

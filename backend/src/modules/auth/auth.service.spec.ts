@@ -171,6 +171,7 @@ describe('AuthService', () => {
 
       expect(devices.enroll).toHaveBeenCalledWith('K7MQ2XPA', 'agent-1');
       expect(result.device).toEqual({ id: 'dev-1', secret: 's3cret' });
+      expect(result.mustSetPin).toBe(true);
       expect(jwt.decode(result.accessToken).did).toBe('dev-1');
       expect(prisma.refreshToken.create.mock.calls[0][0].data.deviceId).toBe(
         'dev-1',
@@ -190,6 +191,20 @@ describe('AuthService', () => {
       );
       expect(result.device).toBeUndefined();
       expect(jwt.decode(result.accessToken).did).toBe('dev-1');
+    });
+
+    it('stops asking for a PIN once one is set, and clears wrong PINs', async () => {
+      prisma.user.findFirst.mockResolvedValue(
+        makeUser({ id: 'agent-1', role: 'ADMIN', pinSetAt: new Date() }),
+      );
+      const result = await login({
+        deviceId: 'dev-1',
+        deviceSecret: 's3cret-from-secure-storage',
+      });
+      expect(result.mustSetPin).toBe(false);
+      expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({
+        pinFailedAttempts: 0,
+      });
     });
 
     it('audits a refused device without counting a failed password attempt', async () => {

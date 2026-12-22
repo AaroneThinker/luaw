@@ -25,6 +25,12 @@ production.
 | POST | `/auth/login` | public | `{ identifier, password }`; identifier is username or email. Staff on a phone or POS terminal add `enrollmentCode` the first time, then `deviceId` + `deviceSecret` (see Devices below). Locks after 5 failed attempts for 15 min. `mustChangePassword: true` means a temporary password: see Staff accounts below |
 | POST | `/auth/password-reset/request` | public | `{ identifier }` (username, email or phone): sends a 6-digit code by SMS. Same answer whether or not the account exists. Savers and Admins only. 5 a minute |
 | POST | `/auth/password-reset/confirm` | public | `{ identifier, code, newPassword }` sets the password, unlocks the account, ends every session and confirms the phone. 10 a minute |
+| PUT | `/auth/pin` | staff | `{ password, pin }`: choose or change your 6-digit PIN. Easy PINs (000000, 123456, 121212, the end of your phone number) are refused. 5 a minute |
+| POST | `/auth/pin-login` | public | `{ deviceId, deviceSecret, pin }` on a linked device → token pair. 10 a minute |
+| PUT | `/auth/biometric-key` | staff, on a device | `{ publicKey, pin }`: turn on fingerprint / Face ID login for this device |
+| DELETE | `/auth/biometric-key` | staff, on a device | turn it off |
+| POST | `/auth/biometric-login/challenge` | public | `{ deviceId, deviceSecret }` → `{ challenge, expiresAt }`, valid 2 minutes |
+| POST | `/auth/biometric-login` | public | `{ deviceId, deviceSecret, challenge, signature }` → token pair |
 | POST | `/auth/refresh` | public | `{ refreshToken }` → new token pair |
 | POST | `/auth/logout` | public | `{ refreshToken }` ends that login |
 | GET | `/auth/me` | any role | the signed-in user |
@@ -210,6 +216,36 @@ collections for an Admin. Savers never send device details (400).
 Only SHA-256 hashes of setup codes and secrets are stored. A refused device
 login is audited (`auth.device_refused`) but doesn't count towards the
 password lockout.
+
+## PIN and fingerprint login
+
+After the first password login on a linked device, staff open the app with
+a 6-digit PIN or a fingerprint / Face ID instead.
+
+- **PIN.** Chosen with `PUT /auth/pin`, which needs the password. One PIN
+  per person, for all their devices. It only works together with a linked
+  device's `deviceId` and `deviceSecret`, so a PIN alone is no use.
+  **Admins must have one:** an Admin logged in on a device without a PIN
+  gets `mustSetPin: true` at login, and every route but `PUT /auth/pin`,
+  `GET /auth/me` and `POST /users/me/password` returns 403 until they
+  choose it. Not needed on the web.
+- **Wrong PINs.** After 5 wrong PINs in a row the PIN stops working
+  (`Too many wrong PINs`) until the user logs in with their password. A
+  right PIN or a password login clears the count. The password lockout
+  still applies to PIN logins.
+- **Fingerprint / Face ID.** The app makes an EC P-256 key pair in the
+  device's secure hardware (Android Keystore, iOS Secure Enclave), usable
+  only after the biometric check, and sends the public key (SPKI, DER,
+  base64) to `PUT /auth/biometric-key` with the PIN. To log in it asks for
+  a challenge, signs the challenge text with ECDSA SHA-256 (DER signature,
+  base64) and sends it to `/auth/biometric-login`. Each challenge works
+  once, for 2 minutes. The server checks the signature, so a modified app
+  can't skip the fingerprint. Linking the device again (a new setup code)
+  removes the key; `biometricLogin` on device details shows whether it is on.
+
+Audited as `auth.pin_set`, `auth.pin_changed`, `auth.pin_failed`,
+`auth.pin_locked`, `auth.login_pin`, `auth.login_biometric`,
+`auth.biometric_failed`, `device.biometric_on` and `device.biometric_off`.
 
 ## Offline sync
 
@@ -404,5 +440,5 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 
 Photo uploads for savers,
 reversal requests, withdrawal requests made by an Admin for a saver without
-the app, OTP check at payout, PIN/biometric unlock for Admins, statements
-emailed or sent each month on a schedule.
+the app, OTP check at payout, statements emailed or sent each month on a
+schedule.

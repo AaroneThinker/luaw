@@ -45,6 +45,7 @@ src/
     ├── audit-logs/     # AuditLogsService.record(); the trail for the Super Admin ✔
     ├── notifications/  # inbox, push (FCM), SMS (Africa's Talking), announcements ✔
     ├── otp/            # SMS codes: forgot password, phone confirmation         ✔
+    ├── pin-login/      # PIN and fingerprint login on staff devices             ✔
     ├── health/                                                                  ✔
     ├── savers/         # registration (field, web, self), approval, search, cards ✔
     ├── collections/    # record cash, receipts, limits and approval              ✔
