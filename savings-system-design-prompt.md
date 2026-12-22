@@ -36,7 +36,6 @@ amount and the user is notified on their phone straight away.
      deactivates Admin devices.
    - Manages supported currencies and the administrator's bank accounts
      per currency where Admins bank the cash they collect.
-   - Assigns users, areas or routes to Admins.
    - Registers users (savers) and records their savings – same as an Admin.
    - Approves/reverses any collection or withdrawal, including
      those entered by Admins.
@@ -56,7 +55,7 @@ amount and the user is notified on their phone straight away.
      GPS location. Collections are cash only in the MVP.
    - Approves or rejects users who self-registered from the mobile app.
    - Processes withdrawal requests.
-   - Views assigned users' balances and transaction history.
+   - Views any user's balances and transaction history.
    - Submits end-of-day cash collection summaries for reconciliation.
    - Cannot manage Admin accounts, currencies or system settings, and
      cannot delete transactions (only request a reversal, which the
@@ -129,7 +128,7 @@ Admin, User) in the design.
 
 7. Reports & statements
    - User: transaction history, monthly statement (PDF download) per currency.
-   - Admin: own collections by day, cash in hand, assigned users.
+   - Admin: own collections by day, cash in hand.
    - Super Admin: total savings per currency, collections per Admin,
      collections/withdrawals by date range, reconciliation differences,
      list of users, pending approvals, map of collections, audit log.
@@ -168,8 +167,9 @@ Admin, User) in the design.
      currency. Collections increase it; handing over or banking the cash
      (with deposit slip/reference) reduces it. Super Admin reviews daily
      summaries per Admin and flags differences.
-   - Assignments: Super Admin can assign users/areas/routes to Admins;
-     Admins see their daily collection list.
+   - No assignments: every Admin can serve every saver and route; there
+     is no assigning of users, areas or routes to Admins. Admins see
+     their own daily collection list.
    - Device security: Admin accounts are linked to registered devices;
      PIN/biometric to open the app; auto-logout after inactivity;
      Super Admin can remotely deactivate a lost device.
@@ -224,7 +224,7 @@ Admin, User) in the design.
 - Backend & API: NestJS (Node.js, TypeScript)
   - REST API with modular structure (Auth, Users, Savers, Currencies,
     Accounts, Transactions, Collections, CashHandovers,
-    Withdrawals, Devices, Assignments, Sync, Notifications, Reports,
+    Withdrawals, Devices, Sync, Notifications, Reports,
     AuditLogs modules)
   - ORM: Prisma (or TypeORM) for MySQL, with migrations and seed data
   - Authentication: Passport.js + JWT (access & refresh tokens),
@@ -277,8 +277,8 @@ organised by feature module in each.
    portal and saver portal) and user stories for each role.
 3. Database design: ERD plus table definitions (Users, Roles, Savers,
    Currencies, Accounts/Wallets, Transactions, Collections,
-   CashHandovers, WithdrawalRequests, Devices, CollectorAssignments,
-   SyncLogs, Notifications, DeviceTokens, AuditLogs) with keys, data
+   CashHandovers, WithdrawalRequests, Devices, SyncLogs, Notifications,
+   DeviceTokens, AuditLogs) with keys, data
    types and relationships.
 4. REST API specification: endpoints, methods, request/response JSON,
    authentication, error codes, and the offline sync endpoint design.
@@ -301,7 +301,7 @@ organised by feature module in each.
      transaction history, statements, notifications, profile.
    - Web admin screens: dashboard, user management, pending approvals,
      collections, withdrawals, cash reconciliation per Admin,
-     collector assignments, devices, currencies, reports, users & roles,
+     devices, currencies, reports, users & roles,
      audit log.
    - Describe layout, components and colour scheme for each screen.
 7. Security design and non-functional requirements (performance,
