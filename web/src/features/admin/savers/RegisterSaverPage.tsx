@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Field } from '@/components/field';
+import { NativeSelect } from '@/components/native-select';
 import { LoadError } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -258,10 +259,10 @@ export function RegisterSaverPage() {
                 error={errors.preferredCurrency?.message}
               >
                 {({ id, describedBy }) => (
-                  <select
+                  <NativeSelect
                     id={id}
                     aria-describedby={describedBy}
-                    className="h-9 w-40 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="w-40"
                     {...register('preferredCurrency')}
                   >
                     {chosen.map((code) => (
@@ -269,7 +270,7 @@ export function RegisterSaverPage() {
                         {code}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 )}
               </Field>
             )}

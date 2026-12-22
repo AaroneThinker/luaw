@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { Field } from '@/components/field';
+import { NativeSelect } from '@/components/native-select';
 import { ReasonDialog } from '@/components/reason-dialog';
 import { ListSkeleton, LoadError } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -307,18 +308,18 @@ function OpenAccountButton({ saver }: { saver: Saver }) {
           {currencies.isError && <LoadError error={currencies.error} />}
           <Field id="open-currency" label="Currency">
             {({ id }) => (
-              <select
+              <NativeSelect
                 id={id}
                 value={chosen ?? ''}
                 onChange={(e) => setCode(e.target.value)}
-                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="w-full"
               >
                 {choices.map((c) => (
                   <option key={c.code} value={c.code}>
                     {c.code} · {c.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             )}
           </Field>
           {openAccount.isError && (

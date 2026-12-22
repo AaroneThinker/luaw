@@ -1,5 +1,8 @@
 import { createBrowserRouter, Outlet } from 'react-router';
 import { ApprovalsPage } from '@/features/admin/approvals/ApprovalsPage';
+import { CollectionPage } from '@/features/admin/collections/CollectionPage';
+import { CollectionsPage } from '@/features/admin/collections/CollectionsPage';
+import { LimitsPage } from '@/features/admin/collections/LimitsPage';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
 import { RegisterSaverPage } from '@/features/admin/savers/RegisterSaverPage';
 import { SaverPage } from '@/features/admin/savers/SaverPage';
@@ -20,11 +23,14 @@ const BUILT: Record<string, React.ReactNode> = {
   '/admin': <DashboardPage />,
   '/admin/savers': <SaversPage />,
   '/admin/approvals': <ApprovalsPage />,
+  '/admin/collections': <CollectionsPage />,
   '/admin/withdrawals': <WithdrawalsPage />,
 };
 
 /** Admin pages that aren't menu items, such as one withdrawal. */
 const ADMIN_PAGES = [
+  { path: 'collections/limits', element: <LimitsPage /> },
+  { path: 'collections/:id', element: <CollectionPage /> },
   { path: 'savers/new', element: <RegisterSaverPage /> },
   { path: 'savers/:id', element: <SaverPage /> },
   { path: 'withdrawals/:id', element: <WithdrawalPage /> },

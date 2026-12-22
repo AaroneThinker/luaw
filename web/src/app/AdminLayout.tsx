@@ -65,7 +65,7 @@ export function AdminLayout() {
   return (
     <div className="flex min-h-svh bg-muted/30">
       {/* Menu: fixed on wide screens, a drawer on narrow ones. */}
-      <aside className="hidden w-60 shrink-0 border-r bg-background lg:block">
+      <aside className="hidden w-60 shrink-0 border-r bg-background lg:block print:hidden">
         <div className="flex h-14 items-center border-b px-5 font-semibold">
           LUAW Savings
         </div>
@@ -96,7 +96,7 @@ export function AdminLayout() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center gap-2 border-b bg-background px-4">
+        <header className="flex h-14 items-center gap-2 border-b bg-background px-4 print:hidden">
           <Button
             variant="ghost"
             size="icon"

@@ -54,6 +54,12 @@ behind the same host, or put a proxy in front.
 - **Approvals** (`/admin/approvals`): savers who signed up in the app, each
   opening on the saver's page with a review panel to approve the sign-up or
   reject it with a reason (kept in the audit log; the saver isn't sent it).
+- **Collections** (`/admin/collections`): filter by status and day (the
+  Super Admin also by Admin; Admins only see their own). Each opens a
+  printable receipt; the Super Admin approves or rejects collections held
+  above the limits there. **Limits** (`/admin/collections/limits`): the
+  Super Admin sets per-collection and per-day limits per currency, as the
+  default or for one Admin; Admins see the ones that apply to them.
 - **Withdrawals** (`/admin/withdrawals`): filter by status (waiting for
   approval first), open one to approve it or reject it with a reason, and pay
   it out at the counter: send the saver a code, hand over the cash, record the
