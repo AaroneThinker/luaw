@@ -16,6 +16,12 @@ const admin: AuthUser = {
   username: 'agent',
   deviceId: 'device-1',
 };
+/** The same Admin signed in on the web app at the office: no device. */
+const officeAdmin: AuthUser = {
+  id: 'admin-1',
+  role: 'ADMIN',
+  username: 'agent',
+};
 const superAdmin: AuthUser = {
   id: 'super-1',
   role: 'SUPER_ADMIN',
@@ -290,10 +296,10 @@ describe('WithdrawalsService', () => {
         'You asked for this withdrawal for the saver, so someone else must approve it',
       );
       await expect(
-        service.payOut('w-1', { code: '123456' }, admin),
-      ).rejects.toThrow(ForbiddenException);
-      await expect(service.sendPayoutCode('w-1', admin)).rejects.toThrow(
-        ForbiddenException,
+        service.payOut('w-1', { code: '123456' }, officeAdmin),
+      ).rejects.toThrow('so someone else must pay it out');
+      await expect(service.sendPayoutCode('w-1', officeAdmin)).rejects.toThrow(
+        'so someone else must pay it out',
       );
       expect(otp.check).not.toHaveBeenCalled();
       expect(otp.issue).not.toHaveBeenCalled();
@@ -375,7 +381,8 @@ describe('WithdrawalsService', () => {
 
   describe('sendPayoutCode', () => {
     it('texts the saver a code for this request', async () => {
-      const sent = await service.sendPayoutCode('w-1', admin);
+      const sent = await service.sendPayoutCode('w-1', officeAdmin);
+      expect(devices.assertUsable).not.toHaveBeenCalled();
       expect(sent.sentTo).toBe('+256******001');
       const [user, purpose, , options] = otp.issue.mock.calls[0];
       expect(user).toEqual({ id: 'saver-1', phone: '+256700000001' });
@@ -386,7 +393,6 @@ describe('WithdrawalsService', () => {
       );
       expect(audit.record.mock.calls[0][0]).toMatchObject({
         action: 'withdrawal.payout_code',
-        deviceId: 'device-1',
       });
     });
 
@@ -394,7 +400,7 @@ describe('WithdrawalsService', () => {
       prisma.withdrawalRequest.findUnique.mockResolvedValue(
         withdrawal({ status: 'PAID' }),
       );
-      await expect(service.sendPayoutCode('w-1', admin)).rejects.toThrow(
+      await expect(service.sendPayoutCode('w-1', officeAdmin)).rejects.toThrow(
         "This withdrawal is paid; it can't be paid out",
       );
       expect(otp.issue).not.toHaveBeenCalled();
@@ -404,12 +410,10 @@ describe('WithdrawalsService', () => {
   describe('payOut', () => {
     const cashPayout = {
       code: '123456',
-      latitude: 0.35,
-      longitude: 32.58,
     };
 
     it('posts the debit and tells the saver', async () => {
-      await service.payOut('w-1', cashPayout, admin);
+      await service.payOut('w-1', cashPayout, officeAdmin);
       expect(otp.check).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'saver-1', phone: '+256700000001' }),
         'WITHDRAWAL_PAYOUT',
@@ -417,11 +421,6 @@ describe('WithdrawalsService', () => {
         'w-1',
       );
       expect(otp.consume).toHaveBeenCalledWith('otp-1', prisma);
-      expect(devices.assertUsable).toHaveBeenCalledWith(
-        'device-1',
-        'admin-1',
-        prisma,
-      );
       expect(prisma.ledgerEntry.create.mock.calls[0][0].data).toMatchObject({
         accountId: 'acc-1',
         type: 'WITHDRAWAL',
@@ -438,7 +437,6 @@ describe('WithdrawalsService', () => {
         payoutCodeSkipReason: null,
         paidOutById: 'admin-1',
         ledgerEntryId: 'entry-1',
-        deviceId: 'device-1',
       });
       expect(update.data.balanceAfter.toString()).toBe('250000');
       expect(notifications.notify.mock.calls[0][0].body).toMatch(
@@ -450,21 +448,21 @@ describe('WithdrawalsService', () => {
       otp.check.mockRejectedValue(
         new BadRequestException('Wrong code. 4 tries left.'),
       );
-      await expect(service.payOut('w-1', cashPayout, admin)).rejects.toThrow(
-        'Wrong code. 4 tries left.',
-      );
+      await expect(
+        service.payOut('w-1', cashPayout, officeAdmin),
+      ).rejects.toThrow('Wrong code. 4 tries left.');
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
     it('needs the code, and only the Super Admin can go without it', async () => {
-      await expect(service.payOut('w-1', {}, admin)).rejects.toThrow(
+      await expect(service.payOut('w-1', {}, officeAdmin)).rejects.toThrow(
         "Enter the code sent to the saver's phone (code)",
       );
       await expect(
         service.payOut(
           'w-1',
           { skipCodeReason: 'Saver lost their phone' },
-          admin,
+          officeAdmin,
         ),
       ).rejects.toThrow(
         "Only the Super Admin can pay out without the saver's code",
@@ -501,20 +499,23 @@ describe('WithdrawalsService', () => {
 
     it('refuses more than the balance', async () => {
       ledger.balance.mockResolvedValue(D('90000'));
-      await expect(service.payOut('w-1', cashPayout, admin)).rejects.toThrow(
+      await expect(
+        service.payOut('w-1', cashPayout, officeAdmin),
+      ).rejects.toThrow(
         "The balance is UGX 90,000; it can't pay out UGX 100,000",
       );
     });
 
-    it('lets an Admin pay out at the office without a registered device', async () => {
-      await service.payOut('w-1', cashPayout, {
-        ...admin,
-        deviceId: undefined,
-      });
-      expect(devices.assertUsable).not.toHaveBeenCalled();
-      // Office cash: the Admin's cash in hand isn't locked or checked.
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
-      expect(prisma.withdrawalRequest.updateMany).toHaveBeenCalledTimes(1);
+    it('refuses payouts and codes from a phone or POS terminal', async () => {
+      await expect(service.payOut('w-1', cashPayout, admin)).rejects.toThrow(
+        'Withdrawals are paid out at the office. Use the web app there, not a phone or POS terminal.',
+      );
+      await expect(service.sendPayoutCode('w-1', admin)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(otp.check).not.toHaveBeenCalled();
+      expect(otp.issue).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
     it("doesn't pay out twice", async () => {

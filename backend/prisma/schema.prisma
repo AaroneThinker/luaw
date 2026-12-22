@@ -489,7 +489,8 @@ model WithdrawalRequest {
   reviewedAt           DateTime?
   rejectionReason      String?          @db.VarChar(255)
   cancelledAt          DateTime?
-  // Payout, set when PAID: always cash, handed to the saver at the office.
+  // Payout, set when PAID: always cash, handed to the saver at the office
+  // (from the web app; never from a phone or POS terminal).
   paidOutById          String?          @db.Char(36)
   paidOutAt            DateTime?
   // The code the saver gave from their phone; or, when the Super Admin paid
@@ -497,9 +498,6 @@ model WithdrawalRequest {
   payoutOtpId          String?          @db.Char(36)
   payoutCodeSkipReason String?          @db.VarChar(255)
   balanceAfter         Decimal?         @db.Decimal(18, 2) // printed on the payout receipt
-  deviceId             String?          @db.Char(36)
-  latitude             Decimal?         @db.Decimal(9, 6)
-  longitude            Decimal?         @db.Decimal(9, 6)
   ledgerEntryId        String?          @unique @db.Char(36)
   createdAt            DateTime         @default(now())
 

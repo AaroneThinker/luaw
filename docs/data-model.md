@@ -100,9 +100,10 @@ Super Admin approves it.
 `withdrawal_requests` runs PENDING → APPROVED → PAID, or REJECTED, or
 CANCELLED by the saver. Requests that are PENDING or APPROVED are held back
 from what the saver can still ask for, but stay in the balance. Paying out
-posts the WITHDRAWAL debit (`ledgerEntryId`) and keeps who paid, the
-device and GPS, and the balance printed on the receipt (`balanceAfter`).
-Payouts are always cash at the office. `payoutOtpId` is the code the saver
+posts the WITHDRAWAL debit (`ledgerEntryId`) and keeps who paid and the
+balance printed on the receipt (`balanceAfter`). Payouts are always cash at
+the office, recorded from the web app (never from a staff device), so no
+device or GPS position is kept. `payoutOtpId` is the code the saver
 gave from their phone; when the Super Admin paid without one,
 `payoutCodeSkipReason` says why. Payouts are office cash and never touch an
 Admin's cash in hand. `currencyCode` is copied from the

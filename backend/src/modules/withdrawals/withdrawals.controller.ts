@@ -120,7 +120,8 @@ export class WithdrawalsController {
   /**
    * Record that the cash was handed over, with the saver's code (the Super
    * Admin may give a reason instead). Posts the debit and tells the saver.
-   * Approves a pending request too.
+   * Approves a pending request too. At the office only, from the web app:
+   * refused from a phone or POS terminal (403).
    */
   @Post(':id/pay')
   @HttpCode(200)

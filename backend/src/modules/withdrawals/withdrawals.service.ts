@@ -71,8 +71,10 @@ type WithdrawalWithLinks = Prisma.WithdrawalRequestGetPayload<{
  * - Payouts are cash, handed to the saver at the office, against a code
  *   sent to the saver's phone. Only the Super Admin can pay without it, and
  *   must say why.
- * - Payouts are office cash for Admins and the Super Admin alike; they
- *   never touch an Admin's cash in hand (what they collected in the field).
+ * - Payouts are office cash for Admins and the Super Admin alike, recorded
+ *   from the web app at the office, never from a phone or POS terminal.
+ *   They never touch an Admin's cash in hand (what they collected in the
+ *   field).
  * - Staff can ask on behalf of a saver without the app. The saver is told
  *   by SMS straight away, and someone else must approve or pay it out.
  */
@@ -205,7 +207,7 @@ export class WithdrawalsService {
   async approve(id: string, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
       const w = await this.load(tx, id);
-      assertNotRequester(w, actor, 'approve');
+      assertNotRequester(w, actor, 'approve it');
       await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${w.accountId} FOR UPDATE`;
       // Other approved requests come first; pending ones don't block this.
       const [balance, approved] = await Promise.all([
@@ -294,14 +296,13 @@ export class WithdrawalsService {
   /**
    * Sends the saver a code to give at the office when they collect the
    * cash. A new code replaces the last one; one a minute, five an hour.
+   * Only at the office: refused from a phone or POS terminal.
    */
   async sendPayoutCode(id: string, actor: AuthUser) {
+    assertAtOffice(actor);
     return this.prisma.$transaction(async (tx) => {
-      if (actor.deviceId) {
-        await this.devices.assertUsable(actor.deviceId, actor.id, tx);
-      }
       const w = await this.load(tx, id);
-      assertNotRequester(w, actor, 'pay out');
+      assertNotRequester(w, actor, 'pay it out');
       if (!(OPEN as readonly string[]).includes(w.status)) {
         throw new ConflictException(
           `This withdrawal is ${w.status.toLowerCase()}; it can't be paid out`,
@@ -324,7 +325,6 @@ export class WithdrawalsService {
           entityType: 'withdrawal_request',
           entityId: id,
           after: { sentTo: sent.sentTo },
-          deviceId: actor.deviceId,
         },
         tx,
       );
@@ -335,9 +335,11 @@ export class WithdrawalsService {
   /**
    * Records that the cash was handed to the saver, against the code from
    * their phone. Posts the WITHDRAWAL debit and tells the saver their new
-   * balance. A PENDING request is approved and paid in one step.
+   * balance. A PENDING request is approved and paid in one step. Only at
+   * the office: refused from a phone or POS terminal.
    */
   async payOut(id: string, dto: PayOutDto, actor: AuthUser) {
+    assertAtOffice(actor);
     if (dto.skipCodeReason) {
       if (actor.role !== 'SUPER_ADMIN') {
         throw new ForbiddenException(
@@ -384,7 +386,7 @@ export class WithdrawalsService {
       },
     });
     if (!w) throw new NotFoundException('Withdrawal not found');
-    assertNotRequester(w, actor, 'pay out');
+    assertNotRequester(w, actor, 'pay it out');
     return this.otp.check(w.saver, 'WITHDRAWAL_PAYOUT', code, id);
   }
 
@@ -395,11 +397,8 @@ export class WithdrawalsService {
     actor: AuthUser,
     otpId: string | undefined,
   ) {
-    if (actor.deviceId) {
-      await this.devices.assertUsable(actor.deviceId, actor.id, tx);
-    }
     const w = await this.load(tx, id);
-    assertNotRequester(w, actor, 'pay out');
+    assertNotRequester(w, actor, 'pay it out');
     await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${w.accountId} FOR UPDATE`;
     const cur = w.currencyCode;
     const dp = w.account.currency.decimalPlaces;
@@ -444,9 +443,6 @@ export class WithdrawalsService {
       paidOutById: actor.id,
       paidOutAt: now,
       balanceAfter,
-      deviceId: actor.deviceId,
-      latitude: dto.latitude,
-      longitude: dto.longitude,
       ledgerEntryId: entry.id,
     });
 
@@ -477,9 +473,6 @@ export class WithdrawalsService {
           receiptNumber: entry.receiptNumber,
           balanceAfter: balanceAfter.toString(),
         },
-        deviceId: actor.deviceId,
-        latitude: dto.latitude?.toString(),
-        longitude: dto.longitude?.toString(),
       },
       tx,
     );
@@ -682,13 +675,19 @@ function toView(w: WithdrawalWithLinks, forSaver: boolean) {
                 confirmedWithCode: w.payoutOtpId !== null,
                 /** Why the Super Admin paid without the code. */
                 codeSkippedReason: w.payoutCodeSkipReason,
-                deviceId: w.deviceId,
-                latitude: w.latitude?.toString() ?? null,
-                longitude: w.longitude?.toString() ?? null,
               }),
         }
       : null,
   };
+}
+
+/** Payouts are made at the office, from the web app: never from a staff device. */
+function assertAtOffice(actor: AuthUser) {
+  if (actor.deviceId) {
+    throw new ForbiddenException(
+      'Withdrawals are paid out at the office. Use the web app there, not a phone or POS terminal.',
+    );
+  }
 }
 
 /** Whoever asked on the saver's behalf can't also approve or pay it out. */
@@ -699,7 +698,7 @@ function assertNotRequester(
 ) {
   if (w.requestedById === actor.id) {
     throw new ForbiddenException(
-      `You asked for this withdrawal for the saver, so someone else must ${what} it`,
+      `You asked for this withdrawal for the saver, so someone else must ${what}`,
     );
   }
 }

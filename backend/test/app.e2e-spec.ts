@@ -989,7 +989,7 @@ describe('LUAW API (e2e)', () => {
         );
 
       /** Sends the saver a payout code, then swaps it for one the test knows. */
-      const payoutCode = async (withdrawalId: string, token = agentToken) => {
+      const payoutCode = async (withdrawalId: string, token = webToken) => {
         // One code a minute per saver: move earlier ones out of the way.
         await prisma.otpCode.updateMany({
           where: { userId: saverId, purpose: 'WITHDRAWAL_PAYOUT' },
@@ -1075,26 +1075,30 @@ describe('LUAW API (e2e)', () => {
           .post(`/withdrawals/${asked.body.id}/approve`)
           .expect(200);
         const heldBefore = await agentHeld();
+        // Paid at the office from the web app, never from the Admin's
+        // phone or POS terminal.
+        await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/payout-code`)
+          .expect(403);
+        await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/pay`, { code: '123456' })
+          .expect(403);
         // The saver gives the code from their phone; only the Super Admin
         // can go without it.
-        await as(agentToken)
+        await as(webToken)
           .post(`/withdrawals/${asked.body.id}/pay`, {})
           .expect(400);
-        await as(agentToken)
+        await as(webToken)
           .post(`/withdrawals/${asked.body.id}/pay`, {
             skipCodeReason: 'Saver forgot their phone',
           })
           .expect(403);
         const code = await payoutCode(asked.body.id);
-        await as(agentToken)
+        await as(webToken)
           .post(`/withdrawals/${asked.body.id}/pay`, { code: '000000' })
           .expect(400);
-        const paid = await as(agentToken)
-          .post(`/withdrawals/${asked.body.id}/pay`, {
-            code,
-            latitude: 0.35,
-            longitude: 32.58,
-          })
+        const paid = await as(webToken)
+          .post(`/withdrawals/${asked.body.id}/pay`, { code })
           .expect(200);
         expect(paid.body).toMatchObject({
           status: 'PAID',
@@ -1105,7 +1109,7 @@ describe('LUAW API (e2e)', () => {
           },
         });
         // The code is used up with the payout.
-        await as(agentToken)
+        await as(webToken)
           .post(`/withdrawals/${asked.body.id}/pay`, { code })
           .expect(400);
 

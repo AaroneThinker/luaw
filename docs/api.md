@@ -115,8 +115,8 @@ production.
 | GET | `/withdrawals/:id` | Super Admin, Admin | one request with the saver and payout details |
 | POST | `/withdrawals/:id/approve` | Super Admin, Admin | agree to a PENDING request; the saver is told. Not by whoever asked for the saver |
 | POST | `/withdrawals/:id/reject` | Super Admin, Admin | `{ reason }` for a PENDING or APPROVED request; the saver is told why |
-| POST | `/withdrawals/:id/payout-code` | Super Admin, Admin | text the saver a code for collecting this request; returns `{ sentTo, expiresAt }`. Not by whoever asked for the saver |
-| POST | `/withdrawals/:id/pay` | Super Admin, Admin | `{ code, latitude?, longitude? }` record that the cash was handed over, with the saver's code; Super Admin may send `{ skipCodeReason }` instead. Approves a PENDING request too. Not by whoever asked for the saver |
+| POST | `/withdrawals/:id/payout-code` | Super Admin, Admin | text the saver a code for collecting this request; returns `{ sentTo, expiresAt }`. At the office from the web app only (403 from a phone or POS terminal). Not by whoever asked for the saver |
+| POST | `/withdrawals/:id/pay` | Super Admin, Admin | `{ code }` record that the cash was handed over, with the saver's code; Super Admin may send `{ skipCodeReason }` instead. Approves a PENDING request too. At the office from the web app only (403 from a phone or POS terminal). Not by whoever asked for the saver |
 | POST | `/reversals` | Super Admin, Admin | `{ receiptNumber, reason }` reverses a collection (`RC-...`) or payout (`WD-...`). An Admin's (own entries only) waits for the Super Admin; the Super Admin's applies at once |
 | GET | `/reversals` | Super Admin, Admin | newest first, `?status=PENDING` for the queue. Admins see the ones they asked for and those of their own collections and payouts |
 | GET | `/reversals/:id` | Super Admin, Admin | one reversal |
@@ -407,10 +407,12 @@ The payout shows `confirmedWithCode: false` and the reason
 
 Payouts are always cash; there are no bank transfers.
 
-Whoever pays out, an Admin or the Super Admin, pays from the office cash.
-It never touches an Admin's cash in hand (what they collected in the
-field), and needs no registered device; the device and GPS are saved when
-there are any.
+Savers always collect their withdrawals in cash at the office. Whoever
+pays out, an Admin or the Super Admin, pays from the office cash and
+records it in the web app there. Sending the code and recording the payout
+are refused (403) from a phone or POS terminal: there are no payouts in the
+field. A payout never touches an Admin's cash in hand (what they collected
+in the field).
 
 A paid withdrawal can't be undone here; corrections are reversals (below).
 
