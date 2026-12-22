@@ -3,17 +3,16 @@ import {
   ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import type { AuthUser } from '../../common/types/auth-user.js';
 import { sha256 } from '../devices/devices.service.js';
 import { weakPinReason } from './pin-rules.js';
 import { PIN_MAX_TRIES, PinLoginService } from './pin-login.service.js';
 
-vi.mock('bcrypt', () => ({
-  hash: vi.fn(async (v: string) => `hashed:${v}`),
-  hashSync: vi.fn(() => 'dummy'),
-  compare: vi.fn(async (v: string, h: string) => h === `hashed:${v}`),
-}));
+// Real bcrypt with the fewest rounds, so the tests stay quick.
+const PASSWORD_HASH = bcrypt.hashSync('right-password', 4);
+const PIN_HASH = bcrypt.hashSync('482915', 4);
 
 const DEVICE = 'd0a1b2c3-0000-4000-8000-000000000001';
 const SECRET = 's'.repeat(43);
@@ -64,8 +63,8 @@ describe('PinLoginService', () => {
       role: 'ADMIN',
       status: 'ACTIVE',
       phone: '+256700123456',
-      passwordHash: 'hashed:right-password',
-      pinHash: 'hashed:482915',
+      passwordHash: PASSWORD_HASH,
+      pinHash: PIN_HASH,
       pinSetAt: new Date('2026-12-01'),
       pinFailedAttempts: 0,
       lockedUntil: null,
@@ -120,7 +119,7 @@ describe('PinLoginService', () => {
       );
 
       expect(pinSetAt).toBeInstanceOf(Date);
-      expect(user.pinHash).toBe('hashed:482915');
+      expect(await bcrypt.compare('482915', user.pinHash)).toBe(true);
       expect(user.pinFailedAttempts).toBe(0);
       expect(actions()).toEqual(['auth.pin_set']);
     });
@@ -197,7 +196,7 @@ describe('PinLoginService', () => {
       user.pinHash = null;
       await expect(login('482915')).rejects.toThrow(/No PIN is set/);
 
-      user.pinHash = 'hashed:482915';
+      user.pinHash = PIN_HASH;
       user.lockedUntil = new Date(Date.now() + 60_000);
       await expect(login('482915')).rejects.toThrow(/locked/);
 

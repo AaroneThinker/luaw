@@ -1,3 +1,4 @@
+import * as bcrypt from 'bcrypt';
 import {
   BadRequestException,
   ConflictException,
@@ -9,12 +10,6 @@ import type { AuthUser } from '../../common/types/auth-user.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { newCustomerNumber, SaversService } from './savers.service.js';
-
-vi.mock('bcrypt', () => ({
-  hash: vi.fn(async (value: string) => `hashed:${value}`),
-  hashSync: vi.fn(() => 'dummy'),
-  compare: vi.fn(),
-}));
 
 const DEVICE = 'd0a1b2c3-0000-4000-8000-000000000001';
 /** An Admin logged in on their registered device. */
@@ -261,10 +256,14 @@ describe('SaversService', () => {
         role: 'SAVER',
         status: 'PENDING',
         username: 'okello',
-        passwordHash: 'hashed:a-long-passphrase',
       });
       expect(created.createdById).toBeUndefined();
       expect(created.saverProfile.create.approvedById).toBeUndefined();
+      // Stored as a bcrypt hash, never as typed.
+      expect(created.passwordHash).not.toContain('a-long-passphrase');
+      expect(
+        await bcrypt.compare('a-long-passphrase', created.passwordHash),
+      ).toBe(true);
       expect(JSON.stringify(audit.record.mock.calls)).not.toContain(
         'a-long-passphrase',
       );

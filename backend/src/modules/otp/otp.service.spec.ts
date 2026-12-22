@@ -18,12 +18,6 @@ import {
 } from './password-reset.service.js';
 import { PhoneVerificationService } from './phone-verification.service.js';
 
-vi.mock('bcrypt', () => ({
-  hash: vi.fn(async (p: string) => `hashed:${p}`),
-  hashSync: vi.fn(() => 'dummy'),
-  compare: vi.fn(),
-}));
-
 const SECRET = 'test-secret-0123456789abcdef0123456789';
 const config = { getOrThrow: () => SECRET } as any;
 const hashOf = (id: string, code: string) =>
@@ -352,8 +346,11 @@ describe('PasswordResetService', () => {
     expect(r.message).toMatch(/log in/);
     expect(otp.check).toHaveBeenCalledWith(account, 'PASSWORD_RESET', '482913');
     expect(otp.consume).toHaveBeenCalledWith('otp-1', prisma);
-    expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({
-      passwordHash: 'hashed:a-brand-new-passphrase',
+    const data = prisma.user.update.mock.calls[0][0].data;
+    expect(
+      await bcrypt.compare('a-brand-new-passphrase', data.passwordHash),
+    ).toBe(true);
+    expect(data).toMatchObject({
       mustChangePassword: false,
       failedLoginAttempts: 0,
       lockedUntil: null,
@@ -367,7 +364,6 @@ describe('PasswordResetService', () => {
     expect(JSON.stringify(audit.record.mock.calls)).not.toContain(
       'a-brand-new-passphrase',
     );
-    expect(bcrypt.hash).toHaveBeenCalled();
   });
 
   it('gives no hint when the account does not exist', async () => {
