@@ -119,6 +119,7 @@ describe('CollectionsService', () => {
       status: 'APPROVED',
       description: 'Cash collection',
       reason: null,
+      reversals: [],
     },
     ...overrides,
   });

@@ -55,6 +55,7 @@ src/
     ├── sync/           # offline queue upload, saver download for offline use    ✔
     ├── cash-handovers/ # cash in hand, handovers, end-of-day count, bank accounts ✔
     ├── withdrawals/    # saver requests, approval, payout (cash or bank)       ✔
+    ├── reversals/      # corrections: Admin asks, Super Admin approves          ✔
     ├── users/          # staff accounts: add, edit, suspend, deactivate; passwords ✔
     └── reports/        # totals, approvals, activity, per Admin, map, statements ✔
 ```

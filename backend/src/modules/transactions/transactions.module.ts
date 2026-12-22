@@ -1,8 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { LedgerService } from './ledger.service.js';
 
-// Next: GET /transactions (history per account, filters), reversal requests
-// that the Super Admin approves.
+// Reversal requests are in the reversals module.
 @Global()
 @Module({
   providers: [LedgerService],

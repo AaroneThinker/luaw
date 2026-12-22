@@ -19,15 +19,15 @@ export class AccountsService {
       orderBy: { createdAt: 'asc' },
     });
     const ids = accounts.map((a) => a.id);
-    const [balances, held] = await Promise.all([
+    const [balances, availables] = await Promise.all([
       this.ledger.balances(ids),
-      this.ledger.heldForWithdrawals(ids),
+      this.ledger.available(ids),
     ]);
 
     return accounts.map((a) => {
       const balance = balances.get(a.id) ?? Money.zero();
       // What the saver can still ask to withdraw.
-      const available = balance.minus(held.get(a.id) ?? Money.zero());
+      const available = availables.get(a.id) ?? Money.zero();
       return {
         id: a.id,
         accountNumber: a.accountNumber,

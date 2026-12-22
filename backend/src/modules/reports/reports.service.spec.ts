@@ -40,6 +40,8 @@ const totals = (agentId: string, currencyCode: string, collected: string) => ({
   handedOver: D('0'),
   awaitingConfirmation: D('0'),
   paidOut: D('0'),
+  collectionsReversed: D('0'),
+  payoutsReversed: D('0'),
 });
 
 describe('report periods', () => {

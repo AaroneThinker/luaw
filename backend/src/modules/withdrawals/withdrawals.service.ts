@@ -41,7 +41,17 @@ const WITHDRAWAL_INCLUDE = {
   },
   reviewedBy: { select: { id: true, fullName: true } },
   paidOutBy: { select: { id: true, fullName: true } },
-  ledgerEntry: { select: { receiptNumber: true } },
+  ledgerEntry: {
+    select: {
+      receiptNumber: true,
+      // The reversal that is waiting or done, if any (rejected ones don't count).
+      reversals: {
+        where: { status: { in: ['PENDING', 'APPROVED'] } },
+        select: { id: true, status: true, receiptNumber: true },
+        take: 1,
+      },
+    },
+  },
 } satisfies Prisma.WithdrawalRequestInclude;
 
 type WithdrawalWithLinks = Prisma.WithdrawalRequestGetPayload<{
@@ -450,11 +460,8 @@ export class WithdrawalsService {
 
   /** What the saver can still ask for: balance minus requests not yet paid out. */
   async available(accountId: string, db: Db = this.prisma) {
-    const [balance, held] = await Promise.all([
-      this.ledger.balance(accountId, db),
-      this.ledger.heldForWithdrawals([accountId], db),
-    ]);
-    return balance.minus(held.get(accountId) ?? Money.zero());
+    const available = await this.ledger.available([accountId], db);
+    return available.get(accountId) ?? Money.zero();
   }
 
   private async load(tx: Db, id: string) {
@@ -537,6 +544,7 @@ function toView(w: WithdrawalWithLinks, forSaver: boolean) {
           method: w.payoutMethod,
           reference: w.payoutReference,
           receiptNumber: w.ledgerEntry?.receiptNumber ?? null,
+          reversal: w.ledgerEntry?.reversals[0] ?? null,
           paidOutBy: w.paidOutBy,
           paidOutAt: w.paidOutAt,
           balanceAfter: w.balanceAfter ? Money.toApi(w.balanceAfter, dp) : null,

@@ -91,7 +91,11 @@ describe('WithdrawalsService', () => {
   prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
     fn(prisma),
   );
-  const ledger = { balance: vi.fn(), heldForWithdrawals: vi.fn() } as any;
+  const ledger = {
+    balance: vi.fn(),
+    heldForWithdrawals: vi.fn(),
+    available: vi.fn(),
+  } as any;
   const cash = { heldBy: vi.fn() } as any;
   const audit = { record: vi.fn() } as any;
   const devices = { assertUsable: vi.fn() } as any;
@@ -120,6 +124,12 @@ describe('WithdrawalsService', () => {
     );
     ledger.balance.mockResolvedValue(D('350000'));
     ledger.heldForWithdrawals.mockResolvedValue(new Map([['acc-1', D('0')]]));
+    // Balance less what is held back, as LedgerService works it out.
+    ledger.available.mockImplementation(async (ids: string[]) => {
+      const balance = await ledger.balance(ids[0]);
+      const held = await ledger.heldForWithdrawals(ids);
+      return new Map([[ids[0], balance.minus(held.get(ids[0]) ?? D('0'))]]);
+    });
     cash.heldBy.mockResolvedValue(D('500000'));
   });
 
@@ -362,7 +372,7 @@ describe('WithdrawalsService', () => {
         fromCashInHand: true,
         balanceAfter: D('250000'),
         paidOutBy: { id: 'admin-1', fullName: 'Grace Admin' },
-        ledgerEntry: { receiptNumber: 'WD-20261221-ABCDEF' },
+        ledgerEntry: { receiptNumber: 'WD-20261221-ABCDEF', reversals: [] },
       }),
     );
     const view = await service.get('w-1');

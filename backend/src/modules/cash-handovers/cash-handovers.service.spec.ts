@@ -3,7 +3,7 @@ import type { AuthUser } from '../../common/types/auth-user.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { BankAccountsService } from './bank-accounts.service.js';
 import { CashHandoversService } from './cash-handovers.service.js';
-import { CashInHandService } from './cash-in-hand.service.js';
+import { cashInHand, CashInHandService } from './cash-in-hand.service.js';
 import { DayEndService, NOT_SUBMITTED } from './day-end.service.js';
 
 const D = (v: string) => new Prisma.Decimal(v);
@@ -41,6 +41,8 @@ function makePrisma() {
     $queryRaw: vi.fn(),
     collection: { groupBy: vi.fn() },
     withdrawalRequest: { groupBy: vi.fn() },
+    // Reversals of collections and payouts; none unless a test adds some.
+    ledgerEntry: { findMany: vi.fn(async () => []) },
     cashHandover: {
       groupBy: vi.fn(),
       create: vi.fn(),
@@ -172,6 +174,45 @@ describe('CashInHandService', () => {
       paidOutById: 'admin-1',
       status: 'PAID',
       fromCashInHand: true,
+    });
+  });
+
+  it("counts reversals of the Admin's collections and cash payouts", async () => {
+    setTotals(prisma, {
+      collected: [group('admin-1', 'UGX', '300000')],
+      paidOut: [group('admin-1', 'UGX', '50000')],
+    });
+    prisma.ledgerEntry.findMany.mockResolvedValueOnce([
+      // A collection entered twice: the cash was never there.
+      {
+        amount: D('40000'),
+        reverses: {
+          collection: { agentId: 'admin-1', currencyCode: 'UGX' },
+          withdrawalRequest: null,
+        },
+      },
+      // A payout recorded but not made: the cash is still with them.
+      {
+        amount: D('10000'),
+        reverses: {
+          collection: null,
+          withdrawalRequest: {
+            paidOutById: 'admin-1',
+            currencyCode: 'UGX',
+            fromCashInHand: true,
+          },
+        },
+      },
+    ]);
+    const [t] = await service.totals({ agentId: 'admin-1' });
+    expect(t.collectionsReversed.toString()).toBe('40000');
+    expect(t.payoutsReversed.toString()).toBe('10000');
+    // 300,000 - 40,000 - 50,000 + 10,000
+    expect(cashInHand(t).toString()).toBe('220000');
+    // Counted on the day the reversal took effect.
+    expect(prisma.ledgerEntry.findMany.mock.calls[0][0].where).toMatchObject({
+      type: 'REVERSAL',
+      status: 'APPROVED',
     });
   });
 

@@ -42,7 +42,16 @@ const RECEIPT_INCLUDE = {
     },
   },
   agent: { select: { id: true, fullName: true } },
-  ledgerEntry: true,
+  ledgerEntry: {
+    include: {
+      // The reversal that is waiting or done, if any (rejected ones don't count).
+      reversals: {
+        where: { status: { in: ['PENDING', 'APPROVED'] } },
+        select: { id: true, status: true, receiptNumber: true },
+        take: 1,
+      },
+    },
+  },
 } satisfies Prisma.CollectionInclude;
 
 type CollectionWithReceipt = Prisma.CollectionGetPayload<{
@@ -564,6 +573,7 @@ export class CollectionsService {
       status: entry?.status ?? null,
       note: entry?.status === 'PENDING' ? entry.description : null,
       rejectionReason: entry?.status === 'REJECTED' ? entry.reason : null,
+      reversal: entry?.reversals[0] ?? null,
       currency: c.account.currencyCode,
       amount: Money.toApi(c.amount, dp),
       amountFormatted: Money.format(c.amount, dp),

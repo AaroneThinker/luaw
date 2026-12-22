@@ -71,6 +71,51 @@ export class LedgerService {
   }
 
   /**
+   * Amounts held back by reversal requests waiting for the Super Admin that
+   * would take money out (reversing a collection), keyed by account id.
+   */
+  async heldForReversals(accountIds: string[], db: Db = this.prisma) {
+    const result = new Map<string, Prisma.Decimal>(
+      accountIds.map((id) => [id, Money.zero()]),
+    );
+    if (accountIds.length === 0) return result;
+    const sums = await db.ledgerEntry.groupBy({
+      by: ['accountId'],
+      where: {
+        accountId: { in: accountIds },
+        type: 'REVERSAL',
+        direction: 'DEBIT',
+        status: 'PENDING',
+      },
+      _sum: { amount: true },
+    });
+    for (const row of sums) {
+      result.set(row.accountId, row._sum.amount ?? Money.zero());
+    }
+    return result;
+  }
+
+  /**
+   * What the saver can still ask to withdraw, per account: the balance less
+   * open withdrawal requests and pending reversals that take money out.
+   */
+  async available(accountIds: string[], db: Db = this.prisma) {
+    const [balances, forWithdrawals, forReversals] = await Promise.all([
+      this.balances(accountIds, db),
+      this.heldForWithdrawals(accountIds, db),
+      this.heldForReversals(accountIds, db),
+    ]);
+    return new Map(
+      accountIds.map((id) => [
+        id,
+        (balances.get(id) ?? Money.zero())
+          .minus(forWithdrawals.get(id) ?? Money.zero())
+          .minus(forReversals.get(id) ?? Money.zero()),
+      ]),
+    );
+  }
+
+  /**
    * Builds a unique, human-readable receipt number such as RC-20261220-7F3K9Q.
    * Collisions are caught by the unique index on receiptNumber.
    */

@@ -72,9 +72,9 @@ describe('AccountsService.forOwner', () => {
       balances: vi
         .fn()
         .mockResolvedValue(new Map([['acc-1', new Prisma.Decimal('350000')]])),
-      heldForWithdrawals: vi
+      available: vi
         .fn()
-        .mockResolvedValue(new Map([['acc-1', new Prisma.Decimal('100000')]])),
+        .mockResolvedValue(new Map([['acc-1', new Prisma.Decimal('250000')]])),
     } as any;
     const [a] = await new AccountsService(prisma, ledger).forOwner('saver-1');
     expect(a).toMatchObject({

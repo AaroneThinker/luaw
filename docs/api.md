@@ -115,6 +115,11 @@ production.
 | POST | `/withdrawals/:id/approve` | Super Admin, Admin | agree to a PENDING request; the saver is told |
 | POST | `/withdrawals/:id/reject` | Super Admin, Admin | `{ reason }` for a PENDING or APPROVED request; the saver is told why |
 | POST | `/withdrawals/:id/pay` | Super Admin, Admin | `{ method: CASH \| BANK, reference?, latitude?, longitude? }` record the payout; approves a PENDING request too |
+| POST | `/reversals` | Super Admin, Admin | `{ receiptNumber, reason }` reverses a collection (`RC-...`) or payout (`WD-...`). An Admin's (own entries only) waits for the Super Admin; the Super Admin's applies at once |
+| GET | `/reversals` | Super Admin, Admin | newest first, `?status=PENDING` for the queue. Admins see the ones they asked for and those of their own collections and payouts |
+| GET | `/reversals/:id` | Super Admin, Admin | one reversal |
+| POST | `/reversals/:id/approve` | Super Admin | applies a waiting request |
+| POST | `/reversals/:id/reject` | Super Admin | `{ reason }`; the original entry stands and the request can be asked again |
 | GET | `/reports/me/accounts/:accountId/statement` | any role | own monthly statement: `?month=YYYY-MM` (this month by default); opening balance, every approved entry with the running balance, closing balance (404 if the account isn't yours) |
 | GET | `/reports/me/accounts/:accountId/statement/pdf` | any role | the same as a PDF download. 20 a minute |
 | GET | `/reports/accounts/:accountId/statement` | Super Admin, Admin | any saver's monthly statement; `?month=`. `/pdf` on the end for the PDF |
@@ -341,6 +346,11 @@ currency:
 
     cash in hand = collections (not rejected) - handovers (not flagged)
                    - withdrawals the Admin paid out in cash
+                   - their collections reversed + their cash payouts reversed
+
+A reversal counts on the day it takes effect, not the day of the entry it
+cancels, so days already reviewed don't change afterwards. Rows show it as
+`collectionsReversed` and `payoutsReversed`.
 
 A collection waiting for approval counts: the Admin has the cash. A
 rejected one doesn't.
@@ -388,7 +398,36 @@ Payout methods:
   cash in hand.
 - **BANK** is a transfer and needs its `reference`.
 
-A paid withdrawal can't be undone here; corrections are reversals (next).
+A paid withdrawal can't be undone here; corrections are reversals (below).
+
+## Reversals
+
+Nothing in the ledger is ever changed or deleted. A mistake is cancelled by
+a REVERSAL entry (`RV-...`) for the same amount in the other direction,
+pointing at the entry it cancels.
+
+- **What:** approved collections and withdrawal payouts, found by their
+  receipt number. A collection still waiting for approval is rejected
+  instead; a reversal can't be reversed.
+- **Who:** an Admin asks to reverse collections they recorded and payouts
+  they made; the request waits for the Super Admin, who approves or rejects
+  it with a reason. A Super Admin's own reversal applies at once.
+- **One at a time:** an entry can have one waiting or approved reversal. A
+  rejected request can be asked again.
+- **Never below zero:** reversing a collection is refused if the saver's
+  balance, less open withdrawal requests and other waiting reversals, can't
+  cover it. While a request waits, its amount is held back from what the
+  saver can withdraw (`available`).
+- **Effects when it takes effect:** the balance changes, the Admin's cash in
+  hand changes (a reversed collection lowers it, a reversed cash payout
+  raises it), and the saver is told by push and SMS with the new balance.
+  The Admin who asked is told the decision.
+- Collections and payouts show `reversal: { id, status, receiptNumber }`
+  while one is waiting or done.
+
+Audited as `reversal.request`, `reversal.apply` (Super Admin, at once),
+`reversal.approve` and `reversal.reject`. Waiting requests are in
+`/reports/pending-approvals`.
 
 ## One-time codes
 
@@ -483,6 +522,6 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 
 ## Next
 
-Reversal requests, withdrawal requests made by an Admin for a saver without
+Withdrawal requests made by an Admin for a saver without
 the app, OTP check at payout, statements emailed or sent each month on a
 schedule.

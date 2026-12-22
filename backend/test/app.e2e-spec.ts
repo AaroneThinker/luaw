@@ -325,6 +325,7 @@ describe('LUAW API (e2e)', () => {
     let saverId: string;
     let accountId: string;
     let bankAccountId: string | undefined;
+    const createdReversals: string[] = [];
 
     beforeAll(async () => {
       prisma = app.get(PrismaService);
@@ -478,6 +479,7 @@ describe('LUAW API (e2e)', () => {
                   ...withdrawals.map((w) => w.id),
                   ...summaries.map((h) => h.id),
                   ...(bankAccountId ? [bankAccountId] : []),
+                  ...createdReversals,
                 ],
               },
             },
@@ -1072,6 +1074,88 @@ describe('LUAW API (e2e)', () => {
           .post(`/withdrawals/${asked.body.id}/approve`)
           .expect(409);
       });
+    });
+
+    it('reverses a collection: an Admin asks, the Super Admin decides', async () => {
+      const call = (token: string, method: 'get' | 'post', path: string) =>
+        request(app.getHttpServer())
+          [method](`/api/v1${path}`)
+          .set('Authorization', `Bearer ${token}`);
+      const cashHeld = async () => {
+        const rows = (
+          await call(agentToken, 'get', '/cash-in-hand').expect(200)
+        ).body as { currency: string; cashInHand: string }[];
+        return Number(rows.find((r) => r.currency === 'UGX')!.cashInHand);
+      };
+      const account = async () =>
+        (await call(superToken, 'get', `/savers/${saverId}`).expect(200)).body
+          .accounts[0] as { balance: string; available: string };
+
+      const receipt = (
+        await collect(agentToken, { amount: '20000' }).expect(201)
+      ).body.receiptNumber as string;
+      const before = await account();
+      const heldBefore = await cashHeld();
+
+      const ask = () =>
+        call(agentToken, 'post', '/reversals').send({
+          receiptNumber: receipt,
+          reason: 'Entered twice by mistake',
+        });
+      const asked = await ask().expect(201);
+      expect(asked.body).toMatchObject({
+        status: 'PENDING',
+        direction: 'DEBIT',
+        amountFormatted: '20,000',
+        reverses: { receiptNumber: receipt },
+      });
+      // Nothing changes yet, but the amount can't be withdrawn meanwhile.
+      const waiting = await account();
+      expect(waiting.balance).toBe(before.balance);
+      expect(Number(waiting.available)).toBe(Number(before.available) - 20000);
+      await ask().expect(409);
+
+      // Only the Super Admin decides; a rejected request can be asked again.
+      await call(
+        agentToken,
+        'post',
+        `/reversals/${asked.body.id}/approve`,
+      ).expect(403);
+      const rejected = await call(
+        superToken,
+        'post',
+        `/reversals/${asked.body.id}/reject`,
+      )
+        .send({ reason: 'Check with the saver first' })
+        .expect(200);
+      expect(rejected.body.reviewNote).toBe('Check with the saver first');
+      expect((await account()).available).toBe(before.available);
+
+      const again = await ask().expect(201);
+      const approved = await call(
+        superToken,
+        'post',
+        `/reversals/${again.body.id}/approve`,
+      ).expect(200);
+      expect(approved.body.status).toBe('APPROVED');
+      expect(approved.body.effectiveAt).toBeTruthy();
+
+      // The balance and the Admin's cash in hand both go down by the amount.
+      const after = await account();
+      expect(Number(after.balance)).toBe(Number(before.balance) - 20000);
+      expect(await cashHeld()).toBe(heldBefore - 20000);
+      await ask().expect(409);
+
+      // The Admin sees both requests in their list; a reversal itself cannot be reversed.
+      const list = await call(agentToken, 'get', '/reversals').expect(200);
+      expect(list.body.items.map((r: { id: string }) => r.id)).toEqual(
+        expect.arrayContaining([asked.body.id, again.body.id]),
+      );
+      const reversalIds = list.body.items.map((r: { id: string }) => r.id);
+      createdReversals.push(...reversalIds);
+      await call(superToken, 'post', '/reversals')
+        .send({ receiptNumber: approved.body.receiptNumber, reason: 'Undo it' })
+        .expect(400);
     });
 
     it('locks a lost device out at once', async () => {

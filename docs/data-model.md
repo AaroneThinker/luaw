@@ -49,7 +49,12 @@ after `DEVICE_IDLE_MINUTES` without use.
 | `reversesId` | set on a REVERSAL entry; points at the entry it cancels |
 | `createdById` | who posted it; for a REVERSAL, who asked for it |
 | `reason` | why a reversal or rejection was made |
+| `reviewNote` | why the Super Admin rejected a reversal request |
 | `reviewedById`, `reviewedAt` | who approved or rejected a PENDING entry, and when |
+
+An entry can have several REVERSAL rows over time (`reversesId` isn't
+unique) because a rejected request can be asked again, but only one may be
+PENDING or APPROVED; the app checks this with the original row locked.
 
 ```
 balance(account) = SUM(amount WHERE direction = CREDIT AND status = APPROVED)
@@ -107,7 +112,9 @@ An Admin's cash in hand per currency = their collections, except those
 whose ledger entry was rejected, minus their `cash_handovers`, except
 flagged ones (cash to the office, or banked into one of the
 `bank_accounts` with a deposit-slip reference), minus withdrawals they paid
-out in cash (`fromCashInHand`). It is computed, not stored.
+out in cash (`fromCashInHand`), minus their collections reversed, plus
+their cash payouts reversed (each counted when the reversal took effect).
+It is computed, not stored.
 `collections.currencyCode` is copied from the account so this needs no
 join.
 

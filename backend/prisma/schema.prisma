@@ -333,24 +333,30 @@ model LedgerEntry {
   status        EntryStatus    @default(APPROVED)
   receiptNumber String         @unique @db.VarChar(30)
   description   String?        @db.VarChar(255)
-  reversesId    String?        @unique @db.Char(36)
+  // On a REVERSAL: the entry it cancels. A rejected request can be asked
+  // again, so this isn't unique; the app allows one PENDING or APPROVED
+  // reversal per entry.
+  reversesId    String?        @db.Char(36)
   // Who posted the entry. For a REVERSAL this is whoever asked for it: an
   // Admin's request stays PENDING until the Super Admin reviews it.
   createdById   String         @db.Char(36)
   reason        String?        @db.VarChar(255) // why a reversal (or a rejection) was made
   reviewedById  String?        @db.Char(36) // who approved or rejected a PENDING entry
+  reviewNote    String?        @db.VarChar(255) // why the Super Admin rejected a reversal request
   reviewedAt    DateTime?
   occurredAt    DateTime       @default(now())
   createdAt     DateTime       @default(now())
 
-  account    Account      @relation(fields: [accountId], references: [id])
-  reverses   LedgerEntry? @relation("Reversal", fields: [reversesId], references: [id])
-  reversedBy LedgerEntry? @relation("Reversal")
+  account   Account       @relation(fields: [accountId], references: [id])
+  reverses  LedgerEntry?  @relation("Reversal", fields: [reversesId], references: [id])
+  reversals LedgerEntry[] @relation("Reversal")
 
   collection        Collection?
   withdrawalRequest WithdrawalRequest?
 
   @@index([accountId, status, occurredAt])
+  @@index([reversesId])
+  @@index([type, status, occurredAt])
   @@map("ledger_entries")
 }
 
