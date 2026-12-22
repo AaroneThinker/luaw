@@ -2,6 +2,7 @@
 // `docker compose up -d mysql`, then `npm run db:migrate && npm run db:seed`).
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { getStorageToken, type ThrottlerStorage } from '@nestjs/throttler';
 import { existsSync } from 'node:fs';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -32,9 +33,23 @@ describe('LUAW API (e2e)', () => {
   const password = process.env.SEED_SUPER_ADMIN_PASSWORD ?? '';
 
   beforeAll(async () => {
+    // The whole suite logs in from one address, far past the per-minute
+    // limits; rate limiting is off here (it is on in the real app).
+    const noLimits: ThrottlerStorage = {
+      increment: () =>
+        Promise.resolve({
+          totalHits: 1,
+          timeToExpire: 60,
+          isBlocked: false,
+          timeToBlockExpire: 0,
+        }),
+    };
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(getStorageToken())
+      .useValue(noLimits)
+      .compile();
     app = configureApp(moduleRef.createNestApplication());
     await app.init();
   });
