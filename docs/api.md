@@ -115,7 +115,8 @@ production.
 | GET | `/withdrawals/:id` | Super Admin, Admin | one request with the saver and payout details |
 | POST | `/withdrawals/:id/approve` | Super Admin, Admin | agree to a PENDING request; the saver is told. Not by whoever asked for the saver |
 | POST | `/withdrawals/:id/reject` | Super Admin, Admin | `{ reason }` for a PENDING or APPROVED request; the saver is told why |
-| POST | `/withdrawals/:id/pay` | Super Admin, Admin | `{ method: CASH \| BANK, reference?, latitude?, longitude? }` record the payout; approves a PENDING request too. Not by whoever asked for the saver |
+| POST | `/withdrawals/:id/payout-code` | Super Admin, Admin | text the saver a code for collecting this request; returns `{ sentTo, expiresAt }`. Not by whoever asked for the saver |
+| POST | `/withdrawals/:id/pay` | Super Admin, Admin | `{ code, latitude?, longitude? }` record that the cash was handed over, with the saver's code; Super Admin may send `{ skipCodeReason }` instead. Approves a PENDING request too. Not by whoever asked for the saver |
 | POST | `/reversals` | Super Admin, Admin | `{ receiptNumber, reason }` reverses a collection (`RC-...`) or payout (`WD-...`). An Admin's (own entries only) waits for the Super Admin; the Super Admin's applies at once |
 | GET | `/reversals` | Super Admin, Admin | newest first, `?status=PENDING` for the queue. Admins see the ones they asked for and those of their own collections and payouts |
 | GET | `/reversals/:id` | Super Admin, Admin | one reversal |
@@ -384,20 +385,32 @@ reconciles each row (final) or flags it.
 2. An Admin or the Super Admin approves it (or rejects it with a reason).
    Approving checks the balance still covers it after other approved
    requests. The saver can cancel until it is paid.
-3. Whoever hands over the money records the payout (`POST .../pay`). This
-   posts the WITHDRAWAL debit to the ledger, saves the new balance for the
-   receipt (`WD-...` receipt number) and tells the saver: "UGX 100,000
-   withdrawn. New balance: UGX 250,000. Receipt no. WD-...". It can't be
-   for more than the balance at that moment.
+3. The saver comes to the office for the cash. Staff send a code to the
+   saver's phone (`POST .../payout-code`): "Your code to collect UGX
+   100,000 is 482913. Give it to staff at the office only when they hand
+   you the cash. It works for 10 minutes."
+4. The saver reads out the code and staff record the payout with it
+   (`POST .../pay` with `{ code }`). This posts the WITHDRAWAL debit to the
+   ledger, saves the new balance for the receipt (`WD-...` receipt number)
+   and tells the saver: "UGX 100,000 withdrawn. New balance: UGX 250,000.
+   Receipt no. WD-...". It can't be for more than the balance at that
+   moment.
 
-Payout methods:
+The code works only for that request and is used up by the payout; a wrong
+code counts as one of its 5 tries. The usual code limits apply (one a
+minute, 5 an hour per saver; see One-time codes).
 
-- **CASH by an Admin** comes out of the Admin's cash in hand. They must
-  hold enough, and must be on their registered device. Device and GPS are
-  saved.
-- **CASH by the Super Admin** is paid from the office and doesn't touch
-  cash in hand.
-- **BANK** is a transfer and needs its `reference`.
+If the saver can't get the code (a lost phone, say), only the Super Admin
+can pay out without it, giving `{ skipCodeReason }` (10 to 255 characters).
+The payout shows `confirmedWithCode: false` and the reason
+(`codeSkippedReason`), and the audit log keeps it.
+
+Payouts are always cash; there are no bank transfers.
+
+- **An Admin's payout** comes out of their cash in hand. They must hold
+  enough, and must be on their registered device. Device and GPS are saved.
+- **The Super Admin's payout** is from the office and doesn't touch cash in
+  hand.
 
 A paid withdrawal can't be undone here; corrections are reversals (below).
 
@@ -461,6 +474,9 @@ registered by an Admin set their first password. A Super Admin can't reset
 by SMS, so taking over their phone number can't take over the system: on
 the server, run `npm run user:reset-password -- <username>`, which prints a
 temporary password they must change at their next login.
+
+**Collecting a withdrawal** needs a code sent to the saver's phone for that
+request; see Withdrawals.
 
 **Phone confirmation** sets `phoneVerifiedAt` (`phoneVerified` on saver
 details and `/auth/me`). It doesn't block anything: approvers see it and
@@ -538,5 +554,4 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 
 ## Next
 
-OTP check at payout, statements emailed or sent each month on a
-schedule.
+Statements emailed or sent each month on a schedule.

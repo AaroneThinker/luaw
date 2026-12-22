@@ -13,10 +13,7 @@ import {
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/dto/page-query.dto.js';
 import { AMOUNT_PATTERN, amountMessage } from '../../../common/money/amount.js';
-import {
-  PaymentMethod,
-  WithdrawalStatus,
-} from '../../../generated/prisma/enums.js';
+import { WithdrawalStatus } from '../../../generated/prisma/enums.js';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -84,25 +81,32 @@ export class RejectWithdrawalDto {
   reason: string;
 }
 
-/** Recording that the money was handed to the saver. */
+/**
+ * Recording that the cash was handed to the saver at the office. Needs the
+ * code sent to the saver's phone; only the Super Admin can go without it,
+ * giving a reason instead.
+ */
 export class PayOutDto {
-  @ApiProperty({
-    enum: PaymentMethod,
+  @ApiPropertyOptional({
+    example: '123456',
     description:
-      "CASH handed to the saver (an Admin's comes out of their cash in hand), or BANK transfer",
+      'The 6-digit code the saver got by SMS (POST /withdrawals/:id/payout-code)',
   })
-  @IsEnum(PaymentMethod)
-  method: PaymentMethod;
+  @IsOptional()
+  @Transform(trim)
+  @Matches(/^\d{6}$/, { message: 'code is the 6 digits from the SMS' })
+  code?: string;
 
   @ApiPropertyOptional({
-    example: 'TRF-88213',
-    description: 'Required for BANK: the transfer reference',
+    example: 'Saver lost their phone; checked their national ID',
+    description:
+      "Super Admin only: why they are paying out without the saver's code",
   })
   @IsOptional()
   @Transform(trim)
   @IsString()
-  @Length(2, 100)
-  reference?: string;
+  @Length(10, 255)
+  skipCodeReason?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

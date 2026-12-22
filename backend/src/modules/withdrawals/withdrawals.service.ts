@@ -15,6 +15,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { CashInHandService } from '../cash-handovers/cash-in-hand.service.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { OtpService } from '../otp/otp.service.js';
 import { LedgerService } from '../transactions/ledger.service.js';
 import type {
   ListWithdrawalsQueryDto,
@@ -68,6 +69,9 @@ type WithdrawalWithLinks = Prisma.WithdrawalRequestGetPayload<{
  * - A request can't be for more than the saver can still ask for: the
  *   balance minus requests not yet paid out.
  * - The payout can't be for more than the balance at that moment.
+ * - Payouts are cash, handed to the saver at the office, against a code
+ *   sent to the saver's phone. Only the Super Admin can pay without it, and
+ *   must say why.
  * - Cash an Admin pays out comes out of their cash in hand, so they must
  *   hold enough. A Super Admin's cash payouts are from the office.
  * - Staff can ask on behalf of a saver without the app. The saver is told
@@ -82,6 +86,7 @@ export class WithdrawalsService {
     private readonly audit: AuditLogsService,
     private readonly devices: DevicesService,
     private readonly notifications: NotificationsService,
+    private readonly otp: OtpService,
     config: ConfigService,
   ) {
     this.organisation = config.get<string>('ORGANISATION_NAME', 'LUAW Savings');
@@ -289,32 +294,85 @@ export class WithdrawalsService {
   }
 
   /**
-   * Records that the money was handed over. Posts the WITHDRAWAL debit and
-   * tells the saver their new balance. A PENDING request is approved and
-   * paid in one step.
+   * Sends the saver a code to give at the office when they collect the
+   * cash. A new code replaces the last one; one a minute, five an hour.
+   */
+  async sendPayoutCode(id: string, actor: AuthUser) {
+    return this.prisma.$transaction(async (tx) => {
+      if (actor.deviceId) {
+        await this.devices.assertUsable(actor.deviceId, actor.id, tx);
+      }
+      const w = await this.load(tx, id);
+      assertNotRequester(w, actor, 'pay out');
+      if (!(OPEN as readonly string[]).includes(w.status)) {
+        throw new ConflictException(
+          `This withdrawal is ${w.status.toLowerCase()}; it can't be paid out`,
+        );
+      }
+      const saver = await tx.user.findUniqueOrThrow({
+        where: { id: w.saverId },
+        select: { id: true, phone: true },
+      });
+      const amount = `${w.currencyCode} ${Money.format(w.amount, w.account.currency.decimalPlaces)}`;
+      const sent = await this.otp.issue(saver, 'WITHDRAWAL_PAYOUT', tx, {
+        subjectId: w.id,
+        message: (code) =>
+          `Your code to collect ${amount} is ${code}. Give it to staff at the office only when they hand you the cash. It works for 10 minutes.`,
+      });
+      await this.audit.record(
+        {
+          actorId: actor.id,
+          action: 'withdrawal.payout_code',
+          entityType: 'withdrawal_request',
+          entityId: id,
+          after: { sentTo: sent.sentTo },
+          deviceId: actor.deviceId,
+        },
+        tx,
+      );
+      return sent;
+    });
+  }
+
+  /**
+   * Records that the cash was handed to the saver, against the code from
+   * their phone. Posts the WITHDRAWAL debit and tells the saver their new
+   * balance. A PENDING request is approved and paid in one step.
    */
   async payOut(id: string, dto: PayOutDto, actor: AuthUser) {
-    const fromCashInHand = dto.method === 'CASH' && actor.role === 'ADMIN';
+    const fromCashInHand = actor.role === 'ADMIN';
     if (fromCashInHand && !actor.deviceId) {
       throw new ForbiddenException(
         'Pay out cash from your registered phone or POS terminal',
       );
     }
-    if (dto.method === 'BANK' && !dto.reference) {
+    if (dto.skipCodeReason) {
+      if (actor.role !== 'SUPER_ADMIN') {
+        throw new ForbiddenException(
+          "Only the Super Admin can pay out without the saver's code",
+        );
+      }
+      if (dto.code) {
+        throw new BadRequestException(
+          'Give the code or a reason to go without it, not both',
+        );
+      }
+    } else if (!dto.code) {
       throw new BadRequestException(
-        'A bank transfer needs its reference (reference)',
+        actor.role === 'SUPER_ADMIN'
+          ? "Enter the code sent to the saver's phone (code), or why you are paying without it (skipCodeReason)"
+          : "Enter the code sent to the saver's phone (code)",
       );
     }
-    if (dto.method === 'CASH' && dto.reference) {
-      throw new BadRequestException(
-        'A cash payout has no transfer reference; use method BANK for a transfer',
-      );
-    }
+    // Checked before the payout, so a wrong code always counts as a try.
+    const otpId = dto.code
+      ? await this.checkPayoutCode(id, dto.code, actor)
+      : undefined;
 
     for (let attempt = 1; ; attempt++) {
       try {
         await this.prisma.$transaction((tx) =>
-          this.payOutIn(tx, id, dto, actor, fromCashInHand),
+          this.payOutIn(tx, id, dto, actor, fromCashInHand, otpId),
         );
         return this.get(id);
       } catch (e) {
@@ -324,12 +382,27 @@ export class WithdrawalsService {
     }
   }
 
+  /** The code must be the latest one sent to the saver's phone for this request. */
+  private async checkPayoutCode(id: string, code: string, actor: AuthUser) {
+    const w = await this.prisma.withdrawalRequest.findUnique({
+      where: { id },
+      select: {
+        requestedById: true,
+        saver: { select: { id: true, phone: true } },
+      },
+    });
+    if (!w) throw new NotFoundException('Withdrawal not found');
+    assertNotRequester(w, actor, 'pay out');
+    return this.otp.check(w.saver, 'WITHDRAWAL_PAYOUT', code, id);
+  }
+
   private async payOutIn(
     tx: Db,
     id: string,
     dto: PayOutDto,
     actor: AuthUser,
     fromCashInHand: boolean,
+    otpId: string | undefined,
   ) {
     if (actor.deviceId) {
       await this.devices.assertUsable(actor.deviceId, actor.id, tx);
@@ -365,6 +438,9 @@ export class WithdrawalsService {
       }
     }
 
+    // Used up only if the payout is saved.
+    if (otpId) await this.otp.consume(otpId, tx);
+
     const now = new Date();
     const entry = await tx.ledgerEntry.create({
       data: {
@@ -374,10 +450,7 @@ export class WithdrawalsService {
         amount: w.amount,
         status: 'APPROVED',
         receiptNumber: LedgerService.receiptNumber('WD', now),
-        description:
-          dto.method === 'CASH'
-            ? 'Cash withdrawal'
-            : 'Withdrawal by bank transfer',
+        description: 'Cash withdrawal',
         createdById: actor.id,
         occurredAt: now,
       },
@@ -389,8 +462,8 @@ export class WithdrawalsService {
       ...(w.status === 'PENDING'
         ? { reviewedById: actor.id, reviewedAt: now }
         : {}),
-      payoutMethod: dto.method,
-      payoutReference: dto.reference,
+      payoutOtpId: otpId ?? null,
+      payoutCodeSkipReason: dto.skipCodeReason ?? null,
       paidOutById: actor.id,
       paidOutAt: now,
       fromCashInHand,
@@ -421,8 +494,10 @@ export class WithdrawalsService {
         before: { status: w.status },
         after: {
           status: 'PAID',
-          method: dto.method,
-          reference: dto.reference ?? null,
+          confirmedWithCode: !!otpId,
+          ...(dto.skipCodeReason
+            ? { codeSkippedReason: dto.skipCodeReason }
+            : {}),
           receiptNumber: entry.receiptNumber,
           balanceAfter: balanceAfter.toString(),
           fromCashInHand,
@@ -618,8 +693,6 @@ function toView(w: WithdrawalWithLinks, forSaver: boolean) {
     cancelledAt: w.cancelledAt,
     payout: paid
       ? {
-          method: w.payoutMethod,
-          reference: w.payoutReference,
           receiptNumber: w.ledgerEntry?.receiptNumber ?? null,
           reversal: w.ledgerEntry?.reversals[0] ?? null,
           paidOutBy: w.paidOutBy,
@@ -632,6 +705,10 @@ function toView(w: WithdrawalWithLinks, forSaver: boolean) {
             ? {}
             : {
                 fromCashInHand: w.fromCashInHand,
+                /** The saver gave the code from their phone. */
+                confirmedWithCode: w.payoutOtpId !== null,
+                /** Why the Super Admin paid without the code. */
+                codeSkippedReason: w.payoutCodeSkipReason,
                 deviceId: w.deviceId,
                 latitude: w.latitude?.toString() ?? null,
                 longitude: w.longitude?.toString() ?? null,

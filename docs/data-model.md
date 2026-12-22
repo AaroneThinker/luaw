@@ -100,10 +100,12 @@ Super Admin approves it.
 `withdrawal_requests` runs PENDING → APPROVED → PAID, or REJECTED, or
 CANCELLED by the saver. Requests that are PENDING or APPROVED are held back
 from what the saver can still ask for, but stay in the balance. Paying out
-posts the WITHDRAWAL debit (`ledgerEntryId`) and keeps who paid, how
-(`payoutMethod`, `payoutReference`), the device and GPS, and the balance
-printed on the receipt (`balanceAfter`). `fromCashInHand` is true when an
-Admin paid cash from what they hold. `currencyCode` is copied from the
+posts the WITHDRAWAL debit (`ledgerEntryId`) and keeps who paid, the
+device and GPS, and the balance printed on the receipt (`balanceAfter`).
+Payouts are always cash at the office. `payoutOtpId` is the code the saver
+gave from their phone; when the Super Admin paid without one,
+`payoutCodeSkipReason` says why. `fromCashInHand` is true when an Admin
+paid from the cash they hold. `currencyCode` is copied from the
 account. `requestedById` is the staff member who asked on the saver's
 behalf (null when the saver asked in the app); they can't approve or pay
 out that request.
@@ -129,9 +131,11 @@ again).
 
 ## One-time codes
 
-`otp_codes` holds SMS codes for PHONE_VERIFICATION and PASSWORD_RESET:
-`codeHash` (an HMAC of the code keyed with a server secret, never the
-code), `destination` (the phone it went to), `attempts`, `expiresAt` and
+`otp_codes` holds SMS codes for PHONE_VERIFICATION, PASSWORD_RESET and
+WITHDRAWAL_PAYOUT: `codeHash` (an HMAC of the code keyed with a server
+secret, never the code), `destination` (the phone it went to), `subjectId`
+(what the code is for, such as the withdrawal request; it works for
+nothing else), `attempts`, `expiresAt` and
 `consumedAt` (set when used). A new code for the same user and purpose sets
 `expiresAt` of the older ones to now.
 

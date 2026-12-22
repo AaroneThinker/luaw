@@ -972,6 +972,33 @@ describe('LUAW API (e2e)', () => {
           ).find((r) => r.currency === 'UGX')!.cashInHand,
         );
 
+      /** Sends the saver a payout code, then swaps it for one the test knows. */
+      const payoutCode = async (withdrawalId: string, token = agentToken) => {
+        // One code a minute per saver: move earlier ones out of the way.
+        await prisma.otpCode.updateMany({
+          where: { userId: saverId, purpose: 'WITHDRAWAL_PAYOUT' },
+          data: { createdAt: new Date(Date.now() - 2 * 60 * 60_000) },
+        });
+        const sent = await as(token)
+          .post(`/withdrawals/${withdrawalId}/payout-code`)
+          .expect(200);
+        expect(sent.body.sentTo).toMatch(/\*+/);
+        const otp = await prisma.otpCode.findFirstOrThrow({
+          where: { subjectId: withdrawalId, consumedAt: null },
+          orderBy: { createdAt: 'desc' },
+        });
+        const code = '482913';
+        await prisma.otpCode.update({
+          where: { id: otp.id },
+          data: {
+            codeHash: createHmac('sha256', process.env.JWT_ACCESS_SECRET!)
+              .update(`otp:${otp.id}:${code}`)
+              .digest('hex'),
+          },
+        });
+        return code;
+      };
+
       beforeAll(async () => {
         // The saver was registered in the field; give them a password to
         // use the app.
@@ -1032,9 +1059,23 @@ describe('LUAW API (e2e)', () => {
           .post(`/withdrawals/${asked.body.id}/approve`)
           .expect(200);
         const heldBefore = await agentHeld();
+        // The saver gives the code from their phone; only the Super Admin
+        // can go without it.
+        await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/pay`, {})
+          .expect(400);
+        await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/pay`, {
+            skipCodeReason: 'Saver forgot their phone',
+          })
+          .expect(403);
+        const code = await payoutCode(asked.body.id);
+        await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/pay`, { code: '000000' })
+          .expect(400);
         const paid = await as(agentToken)
           .post(`/withdrawals/${asked.body.id}/pay`, {
-            method: 'CASH',
+            code,
             latitude: 0.35,
             longitude: 32.58,
           })
@@ -1042,15 +1083,16 @@ describe('LUAW API (e2e)', () => {
         expect(paid.body).toMatchObject({
           status: 'PAID',
           payout: {
-            method: 'CASH',
             fromCashInHand: true,
+            confirmedWithCode: true,
             receiptNumber: expect.stringMatching(/^WD-\d{8}-/),
             balanceAfter: String(balance - amount),
           },
         });
+        // The code is used up with the payout.
         await as(agentToken)
-          .post(`/withdrawals/${asked.body.id}/pay`, { method: 'CASH' })
-          .expect(409);
+          .post(`/withdrawals/${asked.body.id}/pay`, { code })
+          .expect(400);
 
         expect((await myAccount()).balance).toBe(String(balance - amount));
         expect(await agentHeld()).toBe(heldBefore - amount);
@@ -1099,15 +1141,21 @@ describe('LUAW API (e2e)', () => {
           .post(`/withdrawals/${asked.body.id}/approve`)
           .expect(403);
         await as(agentToken)
-          .post(`/withdrawals/${asked.body.id}/pay`, { method: 'CASH' })
+          .post(`/withdrawals/${asked.body.id}/payout-code`)
           .expect(403);
         await as(superToken)
           .post(`/withdrawals/${asked.body.id}/approve`)
           .expect(200);
         const paid = await as(superToken)
-          .post(`/withdrawals/${asked.body.id}/pay`, { method: 'CASH' })
+          .post(`/withdrawals/${asked.body.id}/pay`, {
+            skipCodeReason: 'Saver lost their phone; checked their ID',
+          })
           .expect(200);
-        expect(paid.body.payout.fromCashInHand).toBe(false);
+        expect(paid.body.payout).toMatchObject({
+          fromCashInHand: false,
+          confirmedWithCode: false,
+          codeSkippedReason: 'Saver lost their phone; checked their ID',
+        });
       });
     });
 

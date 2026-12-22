@@ -27,7 +27,15 @@ export const OTP_MAX_PER_HOUR = 5;
 const TEXT: Record<OtpPurpose, string> = {
   PHONE_VERIFICATION: 'Your code to confirm your phone number is',
   PASSWORD_RESET: 'Your code to set a new password is',
+  WITHDRAWAL_PAYOUT: 'Your code to collect your withdrawal is',
 };
+
+export interface IssueOptions {
+  /** What the code is for, such as a withdrawal request; it works for nothing else. */
+  subjectId?: string;
+  /** The whole SMS, in place of the standard one. */
+  message?: (code: string) => string;
+}
 
 /** +256700123456 -> +256******456, to show where a code went. */
 export function maskPhone(phone: string) {
@@ -35,8 +43,8 @@ export function maskPhone(phone: string) {
 }
 
 /**
- * One-time codes sent by SMS, for confirming a phone number and for
- * setting a new password. Six digits, valid for 10 minutes, at most five
+ * One-time codes sent by SMS, for confirming a phone number, setting a new
+ * password and collecting a withdrawal. Six digits, valid for 10 minutes, at most five
  * tries each. A new code replaces any earlier unused one. Only a keyed hash
  * of the code is stored, and its SMS is hidden from the delivery log.
  *
@@ -64,6 +72,7 @@ export class OtpService {
     user: { id: string; phone: string },
     purpose: OtpPurpose,
     tx: Prisma.TransactionClient = this.prisma,
+    options: IssueOptions = {},
   ) {
     const now = new Date();
     const recent = await tx.otpCode.findMany({
@@ -111,6 +120,7 @@ export class OtpService {
         purpose,
         channel: 'SMS',
         destination: user.phone,
+        subjectId: options.subjectId,
         codeHash: this.hash(id, code),
         expiresAt,
       },
@@ -119,7 +129,9 @@ export class OtpService {
       {
         userId: user.id,
         phone: user.phone,
-        body: `${TEXT[purpose]} ${code}. It works for 10 minutes. Never share it with anyone.`,
+        body:
+          options.message?.(code) ??
+          `${TEXT[purpose]} ${code}. It works for 10 minutes. Never share it with anyone.`,
         sensitive: true,
       },
       tx,
@@ -129,14 +141,14 @@ export class OtpService {
 
   /**
    * Checks a code against the latest one sent to the user's current phone
-   * and returns its id for
-   * consume(). Each call uses up one try, taken before comparing, so
+   * (for `subjectId`, when given) and returns its id for consume(). Each call uses up one try, taken before comparing, so
    * guesses sent side by side can't get more than five tries.
    */
   async check(
     user: { id: string; phone: string },
     purpose: OtpPurpose,
     code: string,
+    subjectId?: string,
   ) {
     const now = new Date();
     const otp = await this.prisma.otpCode.findFirst({
@@ -145,6 +157,7 @@ export class OtpService {
         purpose,
         // A code sent to an old number doesn't confirm the new one.
         destination: user.phone,
+        ...(subjectId ? { subjectId } : {}),
         consumedAt: null,
         expiresAt: { gt: now },
       },

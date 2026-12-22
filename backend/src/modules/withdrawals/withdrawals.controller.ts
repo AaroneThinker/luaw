@@ -104,7 +104,24 @@ export class WithdrawalsController {
     return this.withdrawals.reject(withdrawalId, dto.reason, user);
   }
 
-  /** Record the payout: posts the debit and tells the saver. Approves a pending request too. */
+  /**
+   * Text the saver a code to give at the office when they collect the cash.
+   * Not by whoever asked for the saver.
+   */
+  @Post(':id/payout-code')
+  @HttpCode(200)
+  sendPayoutCode(
+    @Param('id', id) withdrawalId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.withdrawals.sendPayoutCode(withdrawalId, user);
+  }
+
+  /**
+   * Record that the cash was handed over, with the saver's code (the Super
+   * Admin may give a reason instead). Posts the debit and tells the saver.
+   * Approves a pending request too.
+   */
   @Post(':id/pay')
   @HttpCode(200)
   pay(

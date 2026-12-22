@@ -50,8 +50,8 @@ const withdrawal = (overrides: object = {}) => ({
   reviewedAt: null,
   rejectionReason: null,
   cancelledAt: null,
-  payoutMethod: null,
-  payoutReference: null,
+  payoutOtpId: null,
+  payoutCodeSkipReason: null,
   paidOutById: null,
   paidOutAt: null,
   fromCashInHand: false,
@@ -80,7 +80,7 @@ describe('WithdrawalsService', () => {
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
     account: { findFirst: vi.fn(), findUnique: vi.fn() },
-    user: { findUnique: vi.fn() },
+    user: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },
     withdrawalRequest: {
       create: vi.fn(),
       findFirst: vi.fn(),
@@ -103,6 +103,7 @@ describe('WithdrawalsService', () => {
   const audit = { record: vi.fn() } as any;
   const devices = { assertUsable: vi.fn() } as any;
   const notifications = { notify: vi.fn() } as any;
+  const otp = { issue: vi.fn(), check: vi.fn(), consume: vi.fn() } as any;
   const service = new WithdrawalsService(
     prisma,
     ledger,
@@ -110,6 +111,7 @@ describe('WithdrawalsService', () => {
     audit,
     devices,
     notifications,
+    otp,
     {
       get: (key: string, fallback: string) =>
         key === 'ORGANISATION_NAME' ? 'Kawempe Savers' : fallback,
@@ -123,6 +125,15 @@ describe('WithdrawalsService', () => {
       owner: { id: 'saver-1', role: 'SAVER', status: 'ACTIVE' },
     });
     prisma.user.findUnique.mockResolvedValue({ fullName: 'Grace Admin' });
+    prisma.user.findUniqueOrThrow.mockResolvedValue({
+      id: 'saver-1',
+      phone: '+256700000001',
+    });
+    otp.issue.mockResolvedValue({
+      sentTo: '+256******001',
+      expiresAt: new Date(),
+    });
+    otp.check.mockResolvedValue('otp-1');
     prisma.withdrawalRequest.create.mockResolvedValue({ id: 'w-1' });
     prisma.withdrawalRequest.findFirst.mockResolvedValue(withdrawal());
     prisma.withdrawalRequest.findUnique.mockResolvedValue(withdrawal());
@@ -283,8 +294,13 @@ describe('WithdrawalsService', () => {
         'You asked for this withdrawal for the saver, so someone else must approve it',
       );
       await expect(
-        service.payOut('w-1', { method: 'CASH' }, admin),
+        service.payOut('w-1', { code: '123456' }, admin),
       ).rejects.toThrow(ForbiddenException);
+      await expect(service.sendPayoutCode('w-1', admin)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(otp.check).not.toHaveBeenCalled();
+      expect(otp.issue).not.toHaveBeenCalled();
       expect(prisma.withdrawalRequest.updateMany).not.toHaveBeenCalled();
       expect(prisma.ledgerEntry.create).not.toHaveBeenCalled();
     });
@@ -361,15 +377,50 @@ describe('WithdrawalsService', () => {
     });
   });
 
+  describe('sendPayoutCode', () => {
+    it('texts the saver a code for this request', async () => {
+      const sent = await service.sendPayoutCode('w-1', admin);
+      expect(sent.sentTo).toBe('+256******001');
+      const [user, purpose, , options] = otp.issue.mock.calls[0];
+      expect(user).toEqual({ id: 'saver-1', phone: '+256700000001' });
+      expect(purpose).toBe('WITHDRAWAL_PAYOUT');
+      expect(options.subjectId).toBe('w-1');
+      expect(options.message('482913')).toBe(
+        'Your code to collect UGX 100,000 is 482913. Give it to staff at the office only when they hand you the cash. It works for 10 minutes.',
+      );
+      expect(audit.record.mock.calls[0][0]).toMatchObject({
+        action: 'withdrawal.payout_code',
+        deviceId: 'device-1',
+      });
+    });
+
+    it("doesn't send one for a request that is closed", async () => {
+      prisma.withdrawalRequest.findUnique.mockResolvedValue(
+        withdrawal({ status: 'PAID' }),
+      );
+      await expect(service.sendPayoutCode('w-1', admin)).rejects.toThrow(
+        "This withdrawal is paid; it can't be paid out",
+      );
+      expect(otp.issue).not.toHaveBeenCalled();
+    });
+  });
+
   describe('payOut', () => {
     const cashPayout = {
-      method: 'CASH' as const,
+      code: '123456',
       latitude: 0.35,
       longitude: 32.58,
     };
 
     it("posts the debit, takes it from the Admin's cash and tells the saver", async () => {
       await service.payOut('w-1', cashPayout, admin);
+      expect(otp.check).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'saver-1', phone: '+256700000001' }),
+        'WITHDRAWAL_PAYOUT',
+        '123456',
+        'w-1',
+      );
+      expect(otp.consume).toHaveBeenCalledWith('otp-1', prisma);
       expect(devices.assertUsable).toHaveBeenCalledWith(
         'device-1',
         'admin-1',
@@ -388,7 +439,8 @@ describe('WithdrawalsService', () => {
       expect(update.data).toMatchObject({
         status: 'PAID',
         reviewedById: 'admin-1',
-        payoutMethod: 'CASH',
+        payoutOtpId: 'otp-1',
+        payoutCodeSkipReason: null,
         paidOutById: 'admin-1',
         fromCashInHand: true,
         ledgerEntryId: 'entry-1',
@@ -408,6 +460,60 @@ describe('WithdrawalsService', () => {
       expect(prisma.ledgerEntry.create).not.toHaveBeenCalled();
     });
 
+    it('stops at a wrong code before anything is paid', async () => {
+      otp.check.mockRejectedValue(
+        new BadRequestException('Wrong code. 4 tries left.'),
+      );
+      await expect(service.payOut('w-1', cashPayout, admin)).rejects.toThrow(
+        'Wrong code. 4 tries left.',
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('needs the code, and only the Super Admin can go without it', async () => {
+      await expect(service.payOut('w-1', {}, admin)).rejects.toThrow(
+        "Enter the code sent to the saver's phone (code)",
+      );
+      await expect(
+        service.payOut(
+          'w-1',
+          { skipCodeReason: 'Saver lost their phone' },
+          admin,
+        ),
+      ).rejects.toThrow(
+        "Only the Super Admin can pay out without the saver's code",
+      );
+      await expect(
+        service.payOut(
+          'w-1',
+          { code: '123456', skipCodeReason: 'Saver lost their phone' },
+          superAdmin,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.ledgerEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('lets the Super Admin pay without the code, with a reason', async () => {
+      await service.payOut(
+        'w-1',
+        { skipCodeReason: 'Saver lost their phone; checked their ID' },
+        superAdmin,
+      );
+      expect(otp.check).not.toHaveBeenCalled();
+      expect(otp.consume).not.toHaveBeenCalled();
+      expect(
+        prisma.withdrawalRequest.updateMany.mock.calls[0][0].data,
+      ).toMatchObject({
+        payoutOtpId: null,
+        payoutCodeSkipReason: 'Saver lost their phone; checked their ID',
+        fromCashInHand: false,
+      });
+      expect(audit.record.mock.calls[0][0].after).toMatchObject({
+        confirmedWithCode: false,
+        codeSkippedReason: 'Saver lost their phone; checked their ID',
+      });
+    });
+
     it('refuses more than the balance', async () => {
       ledger.balance.mockResolvedValue(D('90000'));
       await expect(service.payOut('w-1', cashPayout, admin)).rejects.toThrow(
@@ -421,30 +527,12 @@ describe('WithdrawalsService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it("doesn't touch cash in hand for a Super Admin or a bank transfer", async () => {
+    it("doesn't touch cash in hand for a Super Admin", async () => {
       await service.payOut('w-1', cashPayout, superAdmin);
-      await service.payOut(
-        'w-1',
-        { method: 'BANK', reference: 'TRF-1' },
-        { ...admin },
-      );
       expect(cash.heldBy).not.toHaveBeenCalled();
-      const [first, second] = prisma.withdrawalRequest.updateMany.mock.calls;
-      expect(first[0].data.fromCashInHand).toBe(false);
-      expect(second[0].data).toMatchObject({
-        fromCashInHand: false,
-        payoutMethod: 'BANK',
-        payoutReference: 'TRF-1',
-      });
-    });
-
-    it('needs a reference for a bank transfer, and none for cash', async () => {
-      await expect(
-        service.payOut('w-1', { method: 'BANK' }, superAdmin),
-      ).rejects.toThrow(BadRequestException);
-      await expect(
-        service.payOut('w-1', { method: 'CASH', reference: 'x1' }, superAdmin),
-      ).rejects.toThrow(BadRequestException);
+      expect(
+        prisma.withdrawalRequest.updateMany.mock.calls[0][0].data,
+      ).toMatchObject({ fromCashInHand: false, payoutOtpId: 'otp-1' });
     });
 
     it("doesn't pay out twice", async () => {
@@ -472,7 +560,7 @@ describe('WithdrawalsService', () => {
     prisma.withdrawalRequest.findUnique.mockResolvedValue(
       withdrawal({
         status: 'PAID',
-        payoutMethod: 'CASH',
+        payoutOtpId: 'otp-1',
         fromCashInHand: true,
         balanceAfter: D('250000'),
         paidOutBy: { id: 'admin-1', fullName: 'Grace Admin' },
@@ -485,6 +573,8 @@ describe('WithdrawalsService', () => {
       receiptNumber: 'WD-20261221-ABCDEF',
       balanceAfterFormatted: '250,000',
       fromCashInHand: true,
+      confirmedWithCode: true,
+      codeSkippedReason: null,
     });
   });
 });

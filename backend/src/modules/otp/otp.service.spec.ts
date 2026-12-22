@@ -107,6 +107,23 @@ describe('OtpService', () => {
       );
     });
 
+    it('ties a code to what it is for, with its own text', async () => {
+      await service.issue(saver, 'WITHDRAWAL_PAYOUT', undefined, {
+        subjectId: 'w-1',
+        message: (code) => `Collect with ${code}`,
+      });
+      const created = prisma.otpCode.create.mock.calls[0][0].data;
+      expect(created).toMatchObject({
+        purpose: 'WITHDRAWAL_PAYOUT',
+        subjectId: 'w-1',
+      });
+      const sms = notifications.sendSms.mock.calls[0][0];
+      expect(sms.body).toMatch(/^Collect with \d{6}$/);
+      expect(sms.sensitive).toBe(true);
+      const code = sms.body.slice(-6);
+      expect(created.codeHash).toBe(hashOf(created.id, code));
+    });
+
     it('writes inside the transaction it is given', async () => {
       const tx = makePrisma();
       tx.otpCode.findMany.mockResolvedValue([]);
@@ -137,6 +154,15 @@ describe('OtpService', () => {
           consumedAt: null,
         },
         orderBy: { createdAt: 'desc' },
+      });
+    });
+
+    it('only matches a code sent for the same thing', async () => {
+      prisma.otpCode.findFirst.mockResolvedValue(stored());
+      await service.check(saver, 'WITHDRAWAL_PAYOUT', '482913', 'w-1');
+      expect(prisma.otpCode.findFirst.mock.calls[0][0].where).toMatchObject({
+        purpose: 'WITHDRAWAL_PAYOUT',
+        subjectId: 'w-1',
       });
     });
 

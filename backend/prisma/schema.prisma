@@ -103,6 +103,7 @@ enum SyncStatus {
 enum OtpPurpose {
   PHONE_VERIFICATION
   PASSWORD_RESET
+  WITHDRAWAL_PAYOUT // the saver gives it to staff when collecting the cash
 }
 
 enum OtpChannel {
@@ -224,14 +225,15 @@ model SaverProfile {
   @@map("saver_profiles")
 }
 
-// One-time codes for phone verification and forgot-password. Only a hash of
-// the code is stored.
+// One-time codes for phone verification, forgot-password and withdrawal
+// payouts. Only a hash of the code is stored.
 model OtpCode {
   id          String     @id @default(uuid()) @db.Char(36)
   userId      String?    @db.Char(36)
   purpose     OtpPurpose
   channel     OtpChannel
   destination String     @db.VarChar(191) // phone number or email the code was sent to
+  subjectId   String?    @db.Char(36) // what the code is for, e.g. the withdrawal request; works for nothing else
   codeHash    String     @db.Char(64) // SHA-256 of the code
   attempts    Int        @default(0) // wrong guesses; the code stops working after the limit
   expiresAt   DateTime
@@ -472,32 +474,34 @@ model AgentDailySummary {
 // PENDING and APPROVED requests are held back from what the saver can still
 // request. Cash an Admin pays out comes out of their cash in hand.
 model WithdrawalRequest {
-  id              String           @id @default(uuid()) @db.Char(36)
-  saverId         String           @db.Char(36)
-  accountId       String           @db.Char(36)
-  currencyCode    String           @db.Char(3) // the account's, kept for cash-in-hand totals
-  amount          Decimal          @db.Decimal(18, 2)
-  saverNote       String?          @db.VarChar(255) // e.g. school fees
+  id                   String           @id @default(uuid()) @db.Char(36)
+  saverId              String           @db.Char(36)
+  accountId            String           @db.Char(36)
+  currencyCode         String           @db.Char(3) // the account's, kept for cash-in-hand totals
+  amount               Decimal          @db.Decimal(18, 2)
+  saverNote            String?          @db.VarChar(255) // e.g. school fees
   // Staff who asked on the saver's behalf (a saver without the app); null
   // when the saver asked themselves. They can't approve or pay it out.
-  requestedById   String?          @db.Char(36)
-  status          WithdrawalStatus @default(PENDING)
-  reviewedById    String?          @db.Char(36) // who approved or rejected it
-  reviewedAt      DateTime?
-  rejectionReason String?          @db.VarChar(255)
-  cancelledAt     DateTime?
-  // Payout: set when PAID.
-  payoutMethod    PaymentMethod? // CASH in hand, or BANK transfer
-  payoutReference String?          @db.VarChar(100) // bank transfer reference
-  paidOutById     String?          @db.Char(36)
-  paidOutAt       DateTime?
-  fromCashInHand  Boolean          @default(false) // CASH paid by an Admin from the cash they hold
-  balanceAfter    Decimal?         @db.Decimal(18, 2) // printed on the payout receipt
-  deviceId        String?          @db.Char(36)
-  latitude        Decimal?         @db.Decimal(9, 6)
-  longitude       Decimal?         @db.Decimal(9, 6)
-  ledgerEntryId   String?          @unique @db.Char(36)
-  createdAt       DateTime         @default(now())
+  requestedById        String?          @db.Char(36)
+  status               WithdrawalStatus @default(PENDING)
+  reviewedById         String?          @db.Char(36) // who approved or rejected it
+  reviewedAt           DateTime?
+  rejectionReason      String?          @db.VarChar(255)
+  cancelledAt          DateTime?
+  // Payout, set when PAID: always cash, handed to the saver at the office.
+  paidOutById          String?          @db.Char(36)
+  paidOutAt            DateTime?
+  fromCashInHand       Boolean          @default(false) // paid by an Admin from the cash they hold
+  // The code the saver gave from their phone; or, when the Super Admin paid
+  // without one, the reason.
+  payoutOtpId          String?          @db.Char(36)
+  payoutCodeSkipReason String?          @db.VarChar(255)
+  balanceAfter         Decimal?         @db.Decimal(18, 2) // printed on the payout receipt
+  deviceId             String?          @db.Char(36)
+  latitude             Decimal?         @db.Decimal(9, 6)
+  longitude            Decimal?         @db.Decimal(9, 6)
+  ledgerEntryId        String?          @unique @db.Char(36)
+  createdAt            DateTime         @default(now())
 
   saver       User         @relation("WithdrawalSaver", fields: [saverId], references: [id])
   requestedBy User?        @relation("WithdrawalRequester", fields: [requestedById], references: [id])
