@@ -7,7 +7,8 @@ import {
 import * as bcrypt from 'bcrypt';
 import type { AuthUser } from '../../common/types/auth-user.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import { newTemporaryPassword, UsersService } from './users.service.js';
+import { newTemporaryPassword } from '../../common/security/temporary-password.js';
+import { UsersService } from './users.service.js';
 
 const D = (v: string) => new Prisma.Decimal(v);
 const superAdmin: AuthUser = {
@@ -194,6 +195,29 @@ describe('UsersService', () => {
       await expect(
         service.deactivate('admin-1', 'Again', superAdmin),
       ).rejects.toThrow(ConflictException);
+    });
+  });
+
+  describe('updateAdmin', () => {
+    const edit = (phone: string) => {
+      // No one else has the username or phone.
+      prisma.user.findFirst.mockResolvedValueOnce(null);
+      return service.updateAdmin('admin-1', { phone }, superAdmin);
+    };
+
+    it('clears phone confirmation when the number changes', async () => {
+      await edit('+256700999999');
+      expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({
+        phone: '+256700999999',
+        phoneVerifiedAt: null,
+      });
+    });
+
+    it('keeps it when the number stays the same', async () => {
+      await edit('+256700123456');
+      expect(prisma.user.update.mock.calls[0][0].data).not.toHaveProperty(
+        'phoneVerifiedAt',
+      );
     });
   });
 

@@ -14,6 +14,7 @@ import type {
   RegisterDeviceTokenDto,
 } from './dto/notification.dto.js';
 import { NotificationSender } from './notification-sender.service.js';
+import { HIDDEN_BODY, isSensitive } from './sensitive.js';
 
 export interface NewNotification {
   userId: string;
@@ -82,6 +83,27 @@ export class NotificationsService {
       }
     }
     await tx.notificationDelivery.createMany({ data: deliveries });
+    this.sender.kick();
+  }
+
+  /**
+   * Sends an SMS that isn't an inbox item, such as a one-time code. Mark
+   * it `sensitive` and its text is hidden from the delivery log and wiped
+   * once it is sent.
+   */
+  async sendSms(
+    sms: { userId?: string; phone: string; body: string; sensitive?: boolean },
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
+    await tx.notificationDelivery.create({
+      data: {
+        userId: sms.userId,
+        channel: 'SMS',
+        destination: sms.phone,
+        body: sms.body,
+        data: sms.sensitive ? { sensitive: true } : undefined,
+      },
+    });
     this.sender.kick();
   }
 
@@ -159,14 +181,17 @@ export class NotificationsService {
         sentAt: true,
         createdAt: true,
         notificationId: true,
+        data: true,
         user: { select: { id: true, fullName: true, role: true } },
       },
     });
     const page = toPage(rows, query.limit);
     return {
       nextCursor: page.nextCursor,
-      items: page.items.map((d) => ({
+      items: page.items.map(({ data, ...d }) => ({
         ...d,
+        // One-time codes never show here.
+        body: isSensitive(data) ? HIDDEN_BODY : d.body,
         // Only waiting rows have a next try.
         nextAttemptAt: d.status === 'PENDING' ? d.nextAttemptAt : null,
       })),

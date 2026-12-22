@@ -244,6 +244,7 @@ export class AuthService {
         username: true,
         email: true,
         phone: true,
+        phoneVerifiedAt: true,
         lastLoginAt: true,
         mustChangePassword: true,
       },

@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import * as bcrypt from 'bcrypt';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
@@ -1521,6 +1521,175 @@ describe('LUAW API (e2e)', () => {
         .post(`/notifications/deliveries/${sent.id}/retry`)
         .expect(409);
       await as(saverToken).get('/notifications/deliveries').expect(403);
+    });
+  });
+  describe('one-time codes', () => {
+    const suffix = randomUUID().slice(0, 8);
+    const phone = `+8${suffix.replace(/\D/g, '').padEnd(9, '1')}`;
+    let prisma: PrismaService;
+    let superToken: string;
+    let saverId: string;
+    let signUpId: string | undefined;
+
+    /** Swaps the latest code sent to a user for one the test knows. */
+    const knownCode = async (userId: string, code = '482913') => {
+      const otp = await prisma.otpCode.findFirstOrThrow({
+        where: { userId, consumedAt: null },
+        orderBy: { createdAt: 'desc' },
+      });
+      await prisma.otpCode.update({
+        where: { id: otp.id },
+        data: {
+          codeHash: createHmac('sha256', process.env.JWT_ACCESS_SECRET!)
+            .update(`otp:${otp.id}:${code}`)
+            .digest('hex'),
+        },
+      });
+      return code;
+    };
+
+    beforeAll(async () => {
+      prisma = app.get(PrismaService);
+      superToken = (
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ identifier: username, password })
+          .expect(200)
+      ).body.accessToken;
+      // Registered by an Admin: no password of their own yet.
+      saverId = (
+        await prisma.user.create({
+          data: {
+            role: 'SAVER',
+            fullName: `Otp Saver ${suffix}`,
+            username: `otp${suffix}`,
+            phone,
+            passwordHash: 'matches-nothing',
+          },
+        })
+      ).id;
+    });
+
+    afterAll(async () => {
+      const ids = [saverId, ...(signUpId ? [signUpId] : [])];
+      await prisma.otpCode.deleteMany({ where: { userId: { in: ids } } });
+      await prisma.account.deleteMany({ where: { ownerId: { in: ids } } });
+      await prisma.saverProfile.deleteMany({ where: { userId: { in: ids } } });
+      await prisma.auditLog.deleteMany({
+        where: {
+          OR: [{ actorId: { in: ids } }, { entityId: { in: ids } }],
+        },
+      });
+      await prisma.refreshToken.deleteMany({ where: { userId: { in: ids } } });
+      await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    });
+
+    const post = (path: string, body: object, token?: string) => {
+      const req = request(app.getHttpServer()).post(`/api/v1${path}`);
+      return (token ? req.set('Authorization', `Bearer ${token}`) : req).send(
+        body,
+      );
+    };
+
+    it('answers a reset request the same whether or not the account exists', async () => {
+      const mine = await post('/auth/password-reset/request', {
+        identifier: phone,
+      }).expect(200);
+      const nobody = await post('/auth/password-reset/request', {
+        identifier: `nobody${suffix}`,
+      }).expect(200);
+      // The Super Admin can't reset by SMS: same answer, no code.
+      const boss = await post('/auth/password-reset/request', {
+        identifier: username,
+      }).expect(200);
+      expect(nobody.body).toEqual(mine.body);
+      expect(boss.body).toEqual(mine.body);
+      expect(
+        await prisma.otpCode.count({
+          where: { userId: saverId, purpose: 'PASSWORD_RESET' },
+        }),
+      ).toBe(1);
+
+      // Asking again at once sends nothing new, and still says the same.
+      await post('/auth/password-reset/request', {
+        identifier: `otp${suffix}`,
+      }).expect(200);
+      expect(await prisma.otpCode.count({ where: { userId: saverId } })).toBe(
+        1,
+      );
+    });
+
+    it('keeps the code out of the delivery log', async () => {
+      const log = await request(app.getHttpServer())
+        .get(`/api/v1/notifications/deliveries?userId=${saverId}`)
+        .set('Authorization', `Bearer ${superToken}`)
+        .expect(200);
+      expect(log.body.items[0]).toMatchObject({
+        channel: 'SMS',
+        body: '[one-time code, hidden]',
+      });
+    });
+
+    it('sets a first password with the code, which then works once', async () => {
+      const code = await knownCode(saverId);
+      const wrong = await post('/auth/password-reset/confirm', {
+        identifier: `otp${suffix}`,
+        code: '000000',
+        newPassword: 'my-own-passphrase',
+      }).expect(400);
+      expect(wrong.body.message).toBe('Wrong code. 4 tries left.');
+
+      await post('/auth/password-reset/confirm', {
+        identifier: `otp${suffix}`,
+        code,
+        newPassword: 'my-own-passphrase',
+      }).expect(200);
+      await post('/auth/login', {
+        identifier: `otp${suffix}`,
+        password: 'my-own-passphrase',
+      }).expect(200);
+      const user = await prisma.user.findUniqueOrThrow({
+        where: { id: saverId },
+      });
+      // The code reached the phone, so the number is confirmed too.
+      expect(user.phoneVerifiedAt).not.toBeNull();
+
+      await post('/auth/password-reset/confirm', {
+        identifier: `otp${suffix}`,
+        code,
+        newPassword: 'another-passphrase',
+      }).expect(400);
+    });
+
+    it('confirms the phone of a saver who signed up from the app', async () => {
+      const res = await post('/savers/register', {
+        fullName: `Sign Up ${suffix}`,
+        phone: `+9${suffix.replace(/\D/g, '').padEnd(9, '2')}`,
+        username: `signup${suffix}`,
+        password: 'sign-up-passphrase',
+        currencies: ['UGX'],
+      }).expect(201);
+      signUpId = res.body.id as string;
+      expect(res.body.phoneVerification.sentTo).toMatch(/^\+9\d{2}\*+\d{3}$/);
+
+      const code = await knownCode(signUpId);
+      await post(`/savers/register/${signUpId}/phone-verification/confirm`, {
+        code,
+      }).expect(200);
+
+      const detail = await request(app.getHttpServer())
+        .get(`/api/v1/savers/${signUpId}`)
+        .set('Authorization', `Bearer ${superToken}`)
+        .expect(200);
+      expect(detail.body.phoneVerified).toBe(true);
+
+      // Nothing more to confirm; an approved saver isn't a sign-up any more.
+      await post(`/savers/register/${signUpId}/phone-verification`, {}).expect(
+        409,
+      );
+      await post(`/savers/register/${saverId}/phone-verification`, {}).expect(
+        404,
+      );
     });
   });
 });

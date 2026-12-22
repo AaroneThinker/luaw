@@ -15,6 +15,7 @@ The LUAW REST API: NestJS 12 (ESM, TypeScript), Prisma 7 with MySQL 8.
 | `npm run db:deploy` | apply migrations in production |
 | `npm run db:seed` | currencies (UGX, USD, KES, EUR) + the first Super Admin |
 | `npm run db:studio` | browse the database |
+| `npm run user:reset-password -- <username>` | temporary password for a user, e.g. a Super Admin who forgot theirs |
 
 Setup steps are in the [root README](../README.md).
 
@@ -43,6 +44,7 @@ src/
     ├── transactions/   # LedgerService: balances are always computed            ✔
     ├── audit-logs/     # AuditLogsService.record(); the trail for the Super Admin ✔
     ├── notifications/  # inbox, push (FCM), SMS (Africa's Talking), announcements ✔
+    ├── otp/            # SMS codes: forgot password, phone confirmation         ✔
     ├── health/                                                                  ✔
     ├── savers/         # registration (field, web, self), approval, search, cards ✔
     ├── collections/    # record cash, receipts, limits and approval              ✔

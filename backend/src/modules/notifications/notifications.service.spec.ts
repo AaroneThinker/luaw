@@ -176,6 +176,46 @@ describe('NotificationsService', () => {
       expect(r.items.map((d: any) => d.nextAttemptAt)).toEqual([at, null]);
       expect(r.nextCursor).toBeNull();
     });
+
+    it('never shows a one-time code', async () => {
+      prisma.notificationDelivery.findMany.mockResolvedValue([
+        {
+          id: 'd-1',
+          status: 'PENDING',
+          body: 'Your code is 482913.',
+          data: { sensitive: true },
+        },
+        { id: 'd-2', status: 'SENT', body: 'UGX 5,000 received.', data: null },
+      ]);
+      const r = await service.deliveries({ limit: 20 });
+      expect(r.items.map((d: any) => d.body)).toEqual([
+        '[one-time code, hidden]',
+        'UGX 5,000 received.',
+      ]);
+      expect(r.items[0]).not.toHaveProperty('data');
+    });
+  });
+
+  describe('sendSms', () => {
+    it('queues a bare SMS, marked sensitive when asked', async () => {
+      prisma.notificationDelivery.create = vi.fn();
+      await service.sendSms({
+        userId: 'saver-1',
+        phone: '+256700000001',
+        body: 'Your code is 482913.',
+        sensitive: true,
+      });
+      expect(prisma.notificationDelivery.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'saver-1',
+          channel: 'SMS',
+          destination: '+256700000001',
+          body: 'Your code is 482913.',
+          data: { sensitive: true },
+        },
+      });
+      expect(sender.kick).toHaveBeenCalled();
+    });
   });
 });
 

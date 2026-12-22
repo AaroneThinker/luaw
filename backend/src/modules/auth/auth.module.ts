@@ -3,7 +3,8 @@ import { DevicesModule } from '../devices/devices.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 
-// Next: OTP (SMS) for phone verification and forgot password, PIN login for Admins.
+// Forgot password and phone checks by SMS code are in the otp module.
+// Next: PIN login for Admins.
 @Module({
   imports: [DevicesModule],
   controllers: [AuthController],

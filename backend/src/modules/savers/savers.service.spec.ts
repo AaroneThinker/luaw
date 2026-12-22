@@ -53,12 +53,19 @@ describe('SaversService', () => {
   } as any;
   const accounts = { forOwner: vi.fn() } as any;
   const audit = { record: vi.fn() } as any;
+  const otp = {
+    issue: vi.fn(async () => ({
+      sentTo: '+256*****111',
+      expiresAt: new Date('2026-12-21T10:10:00Z'),
+    })),
+  } as any;
   const service = new SaversService(
     prisma,
     accounts,
     audit,
     new DevicesService(prisma, audit),
     new NotificationsService(prisma, { kick: vi.fn() } as any, audit),
+    otp,
   );
 
   const fieldRegistration = {
@@ -261,6 +268,25 @@ describe('SaversService', () => {
       expect(JSON.stringify(audit.record.mock.calls)).not.toContain(
         'a-long-passphrase',
       );
+    });
+
+    it('sends a code to confirm the phone, in the same transaction', async () => {
+      const result = await service.selfRegister({
+        fullName: 'Okello James',
+        phone: '+256772000111',
+        username: 'okello',
+        password: 'a-long-passphrase',
+        currencies: ['UGX'],
+      });
+      expect(otp.issue).toHaveBeenCalledWith(
+        { id: 'saver-1', phone: '+256772000111' },
+        'PHONE_VERIFICATION',
+        prisma,
+      );
+      expect(result.phoneVerification).toEqual({
+        sentTo: '+256*****111',
+        expiresAt: new Date('2026-12-21T10:10:00Z'),
+      });
     });
   });
 

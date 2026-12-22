@@ -16,6 +16,7 @@ import { CurrenciesModule } from './modules/currencies/currencies.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { OtpModule } from './modules/otp/otp.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { SaversModule } from './modules/savers/savers.module.js';
 import { SyncModule } from './modules/sync/sync.module.js';
@@ -55,6 +56,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     DevicesModule,
     SyncModule,
     NotificationsModule,
+    OtpModule,
     ReportsModule,
   ],
   providers: [

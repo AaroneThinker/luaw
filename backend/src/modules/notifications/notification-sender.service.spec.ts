@@ -172,6 +172,28 @@ describe('NotificationSender', () => {
     });
   });
 
+  it('wipes a one-time code once it is sent, but keeps it for another try', async () => {
+    const otp = {
+      channel: 'SMS',
+      destination: '+256700000001',
+      body: 'Your code is 482913.',
+      data: { sensitive: true },
+    };
+    due(row(otp), row({ ...otp, id: 'd-2' }));
+    sms.send
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: false, error: '500 InternalServerError' });
+
+    await sender.runOnce();
+
+    expect(finished(0).data).toMatchObject({
+      status: 'SENT',
+      body: '[one-time code, hidden]',
+    });
+    expect(finished(1).data.status).toBe('PENDING');
+    expect(finished(1).data).not.toHaveProperty('body');
+  });
+
   it('gives up at once on a permanent SMS error', async () => {
     due(row({ channel: 'SMS', destination: '+256700000001' }));
     sms.send.mockResolvedValue({

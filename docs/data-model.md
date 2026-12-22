@@ -102,6 +102,14 @@ they declared), `declaredAmount` and `difference`. Its status runs
 SUBMITTED, then RECONCILED (final) or FLAGGED (the Admin can declare
 again).
 
+## One-time codes
+
+`otp_codes` holds SMS codes for PHONE_VERIFICATION and PASSWORD_RESET:
+`codeHash` (an HMAC of the code keyed with a server secret, never the
+code), `destination` (the phone it went to), `attempts`, `expiresAt` and
+`consumedAt` (set when used). A new code for the same user and purpose sets
+`expiresAt` of the older ones to now.
+
 ## Notifications
 
 `notify()` writes an inbox row in `notifications` and, in the same

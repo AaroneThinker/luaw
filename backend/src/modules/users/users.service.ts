@@ -6,9 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { randomInt } from 'node:crypto';
 import { toPage } from '../../common/dto/page-query.dto.js';
 import { Money } from '../../common/money/money.js';
+import { newTemporaryPassword } from '../../common/security/temporary-password.js';
 import type { AuthUser } from '../../common/types/auth-user.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -26,11 +26,6 @@ import type {
 } from './dto/user.dto.js';
 
 type Db = Prisma.TransactionClient;
-
-/** No 0/O or 1/l/I, so a temporary password read out over the phone isn't mistyped. */
-const PASSWORD_ALPHABET =
-  'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-const TEMPORARY_PASSWORD_LENGTH = 12;
 
 const STAFF_SELECT = {
   id: true,
@@ -203,7 +198,16 @@ export class UsersService {
           phone: dto.phone,
           email: dto.email,
         };
-        await tx.user.update({ where: { id }, data });
+        await tx.user.update({
+          where: { id },
+          data: {
+            ...data,
+            // A new number hasn't been confirmed yet.
+            ...(dto.phone && dto.phone !== before.phone
+              ? { phoneVerifiedAt: null }
+              : {}),
+          },
+        });
         await this.audit.record(
           {
             actorId: actor.id,
@@ -543,13 +547,4 @@ function toView(u: Staff) {
     createdAt: u.createdAt,
     createdBy: u.createdBy,
   };
-}
-
-/** 12 characters from an unambiguous alphabet, from a secure random source. */
-export function newTemporaryPassword(): string {
-  let out = '';
-  for (let i = 0; i < TEMPORARY_PASSWORD_LENGTH; i++) {
-    out += PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)];
-  }
-  return out;
 }

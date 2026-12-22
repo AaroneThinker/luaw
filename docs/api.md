@@ -23,9 +23,13 @@ production.
 | --- | --- | --- | --- |
 | GET | `/health` | public | API and database status |
 | POST | `/auth/login` | public | `{ identifier, password }`; identifier is username or email. Staff on a phone or POS terminal add `enrollmentCode` the first time, then `deviceId` + `deviceSecret` (see Devices below). Locks after 5 failed attempts for 15 min. `mustChangePassword: true` means a temporary password: see Staff accounts below |
+| POST | `/auth/password-reset/request` | public | `{ identifier }` (username, email or phone): sends a 6-digit code by SMS. Same answer whether or not the account exists. Savers and Admins only. 5 a minute |
+| POST | `/auth/password-reset/confirm` | public | `{ identifier, code, newPassword }` sets the password, unlocks the account, ends every session and confirms the phone. 10 a minute |
 | POST | `/auth/refresh` | public | `{ refreshToken }` → new token pair |
 | POST | `/auth/logout` | public | `{ refreshToken }` ends that login |
 | GET | `/auth/me` | any role | the signed-in user |
+| POST | `/users/me/phone-verification` | any role | sends a code to confirm the signed-in user's phone (409 if already confirmed) |
+| POST | `/users/me/phone-verification/confirm` | any role | `{ code }` marks the phone confirmed |
 | POST | `/users/me/password` | any role | `{ currentPassword, newPassword }` (8-128 characters); ends every session and returns a new token pair for this one. 5 a minute |
 | GET | `/users` | Super Admin | staff (Super Admins and Admins), A to Z; `?role=&status=&q=`; paged |
 | POST | `/users` | Super Admin | `{ fullName, username, phone, email? }` adds an Admin; returns `{ user, temporaryPassword }`, the password only this once |
@@ -50,7 +54,9 @@ production.
 | GET | `/currencies` | any role | active currencies |
 | POST | `/currencies` | Super Admin | add a currency |
 | PATCH | `/currencies/:code` | Super Admin | edit or deactivate a currency |
-| POST | `/savers/register` | public | saver signs up from the mobile app; stays `PENDING` until approved. 5 a minute per IP |
+| POST | `/savers/register` | public | saver signs up from the mobile app; stays `PENDING` until approved, and gets a code by SMS to confirm their phone (`phoneVerification: { sentTo, expiresAt }`). 5 a minute per IP |
+| POST | `/savers/register/:id/phone-verification` | public | another code for a pending sign-up (`:id` from the sign-up) |
+| POST | `/savers/register/:id/phone-verification/confirm` | public | `{ code }` confirms a pending sign-up's phone |
 | POST | `/savers` | Super Admin, Admin | register a saver (web or field); active at once, one account per currency. See below |
 | GET | `/savers` | Super Admin, Admin | list, newest first; `?q=` name, phone, username, email, or exact customer/account number; `?status=PENDING`; paged |
 | GET | `/savers/lookup?code=` | Super Admin, Admin | find a saver from a card: QR code, NFC UID, customer or account number |
@@ -58,6 +64,8 @@ production.
 | POST | `/savers/:id/approve` | Super Admin, Admin | approve a pending sign-up; the saver gets an inbox notification |
 | POST | `/savers/:id/reject` | Super Admin, Admin | `{ reason }`; deactivates the sign-up (never deleted) |
 | POST | `/savers/:id/accounts` | Super Admin, Admin | `{ currencyCode }` opens another currency account (409 if it exists) |
+| POST | `/savers/:id/phone-verification` | Super Admin, Admin | texts a code to the saver's phone, e.g. while registering them in the field |
+| POST | `/savers/:id/phone-verification/confirm` | Super Admin, Admin | `{ code }` the saver read out; marks their phone confirmed |
 | PUT | `/savers/:id/nfc-card` | Super Admin, Admin | `{ nfcCardUid }` links a new NFC card, replacing the old one |
 | POST | `/collections` | Super Admin, Admin | record cash collected; returns the receipt. See below |
 | GET | `/collections` | Super Admin, Admin | newest first; `?from=&to=&saverId=&currency=&status=`, Super Admin also `&agentId=`; Admins only ever get their own; paged |
@@ -123,8 +131,10 @@ device saved with the registration is the one the Admin logged in on.
   message saying which.
 - Each saver gets a customer number (`C` + 9 digits), a QR code value for the
   savings card, and one account per currency numbered `UGX-<digits>`.
-- Savers registered by an Admin have no password yet. They will set one with
-  an SMS code (forgot-password flow, not built yet) before their first login.
+- Savers registered by an Admin have no password yet. They set one with an
+  SMS code at `/auth/password-reset` before their first login, which also
+  confirms their phone. The Admin can confirm the phone on the spot with
+  `/savers/:id/phone-verification`.
 
 ## Recording collections
 
@@ -299,6 +309,28 @@ Payout methods:
 
 A paid withdrawal can't be undone here; corrections are reversals (next).
 
+## One-time codes
+
+Codes are 6 digits, sent by SMS to the phone on record, and work for 10
+minutes. Each code allows 5 tries, right or wrong; then ask for a new one.
+A new code replaces any unused earlier one. One code a minute and 5 an hour
+per person and purpose; more is a 429 (except for password resets, which
+answer as usual so nobody can tell whether an account exists).
+
+Only a keyed hash of each code is stored. The SMS text is hidden in the
+delivery log and wiped once it is sent. A code only works for the number it
+was sent to: if the phone number changes, ask for a new one.
+
+**Forgot password** works for savers and Admins. It is also how savers
+registered by an Admin set their first password. A Super Admin can't reset
+by SMS, so taking over their phone number can't take over the system: on
+the server, run `npm run user:reset-password -- <username>`, which prints a
+temporary password they must change at their next login.
+
+**Phone confirmation** sets `phoneVerifiedAt` (`phoneVerified` on saver
+details and `/auth/me`). It doesn't block anything: approvers see it and
+decide. Changing an Admin's phone clears it.
+
 ## Notifications
 
 Every notification lands in the user's inbox (`/notifications/me`) and goes
@@ -370,7 +402,7 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 
 ## Next
 
-SMS OTP (phone check, forgot password) and photo uploads for savers,
+Photo uploads for savers,
 reversal requests, withdrawal requests made by an Admin for a saver without
 the app, OTP check at payout, PIN/biometric unlock for Admins, statements
 emailed or sent each month on a schedule.

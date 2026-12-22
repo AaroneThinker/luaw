@@ -4,6 +4,7 @@ import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
 import type { NotificationDelivery } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { HIDDEN_BODY, isSensitive } from './sensitive.js';
 import { PushProvider } from './providers/push.provider.js';
 import { SmsProvider } from './providers/sms.provider.js';
 
@@ -241,10 +242,12 @@ export class NotificationSender implements OnApplicationShutdown {
         }
         break;
     }
+    // A one-time code isn't kept once nothing more will be sent.
+    const wipe = data.status !== 'PENDING' && isSensitive(row.data);
     // Only while the row is still ours.
     await this.prisma.notificationDelivery.updateMany({
       where: { id: row.id, claimToken },
-      data,
+      data: wipe ? { ...data, body: HIDDEN_BODY } : data,
     });
   }
 }

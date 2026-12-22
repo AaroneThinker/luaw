@@ -15,6 +15,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { BCRYPT_ROUNDS } from '../auth/auth.service.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { OtpService } from '../otp/otp.service.js';
 import type {
   CreateSaverDto,
   ListSaversQueryDto,
@@ -53,6 +54,7 @@ export class SaversService {
     private readonly audit: AuditLogsService,
     private readonly devices: DevicesService,
     private readonly notifications: NotificationsService,
+    private readonly otp: OtpService,
   ) {}
 
   /**
@@ -139,12 +141,15 @@ export class SaversService {
     return this.detail(userId);
   }
 
-  /** A saver signs up from the mobile app. They can't log in until approved. */
+  /**
+   * A saver signs up from the mobile app. They can't log in until approved.
+   * A code to confirm their phone is sent at once.
+   */
   async selfRegister(dto: SelfRegisterDto, ipAddress?: string) {
     const preferred = await this.checkCurrencies(dto);
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
 
-    const userId = await this.createWithNumbers(async (tx, numbers) => {
+    const created = await this.createWithNumbers(async (tx, numbers) => {
       await this.checkUnique(tx, dto);
       const user = await tx.user.create({
         data: {
@@ -172,14 +177,21 @@ export class SaversService {
         },
         tx,
       );
-      return user.id;
+      const code = await this.otp.issue(
+        { id: user.id, phone: dto.phone },
+        'PHONE_VERIFICATION',
+        tx,
+      );
+      return { id: user.id, code };
     });
 
     return {
-      id: userId,
+      id: created.id,
       status: 'PENDING' as const,
       message:
-        'Registration received. You can log in once an administrator approves it.',
+        'Registration received. Enter the code sent to your phone, then log in once an administrator approves it.',
+      // POST /savers/register/:id/phone-verification/confirm with the code.
+      phoneVerification: created.code,
     };
   }
 
