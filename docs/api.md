@@ -489,8 +489,9 @@ out as a push notification to each app they are signed in to. Money
 movements also go by SMS to the user's phone, prefixed with
 `ORGANISATION_NAME`: collections recorded, approved or rejected, and
 withdrawal payouts, and withdrawals staff asked for on the saver's behalf.
-Account approval, withdrawal approval and rejection,
-flags for staff and announcements are inbox and push only.
+Monthly statements go by SMS too (see Statements). Account approval,
+withdrawal approval and rejection, flags for staff and announcements are
+inbox and push only.
 
 Push and SMS are saved in an outbox with the change they report and sent
 within a few seconds of it being committed. Failures that may pass are tried
@@ -542,6 +543,23 @@ is true and the closing balance is the balance so far.
 attachment`), headed with `ORGANISATION_NAME`. A month that hasn't started
 is refused (400).
 
+**Sent each month.** On the 1st from 08:00 (`BUSINESS_TIMEZONE`), every
+active saver gets last month's statement for each active account opened
+before the month ended, even with nothing in it. It goes by SMS and to the
+inbox and push (`type: monthly_statement`, `data: { accountId, month }`, so
+the app can open the full statement and PDF):
+
+    LUAW Savings: Nov 2026 statement, UGX-000000001: opening UGX 200,000,
+    in UGX 150,000, out UGX 50,000, closing UGX 300,000. Full statement in
+    the app.
+
+The server checks every 15 minutes, so if it was down at 08:00 it sends
+them when it is back, for up to 7 days; after that they are only in the
+app (a first start mid-month doesn't text everyone). Each statement is sent
+once, even with several servers. An entry still waiting for approval on
+the 1st isn't in the sent summary; the statement in the app shows it once
+approved.
+
 ## Self-service ("me") endpoints
 
 Routes under `/accounts/me`, `/notifications/me`, `/withdrawals/me` and
@@ -554,4 +572,4 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 
 ## Next
 
-Statements emailed or sent each month on a schedule.
+Everything planned so far is built.

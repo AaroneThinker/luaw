@@ -10,7 +10,7 @@ mobile app can create records offline.
 | Money | `currencies`, `bank_accounts` (where Admins bank collected cash), `accounts` (one per user per currency), `ledger_entries` |
 | Field work | `collections`, `collection_limits`, `cash_handovers`, `agent_daily_summaries` |
 | Requests | `withdrawal_requests` |
-| Devices & messages | `devices`, `sync_logs`, `device_tokens` (app tokens for push), `notifications` (the inbox), `notification_deliveries` (push and SMS outbox), `announcements` |
+| Devices & messages | `devices`, `sync_logs`, `device_tokens` (app tokens for push), `notifications` (the inbox), `notification_deliveries` (push and SMS outbox), `announcements`, `statement_sends` |
 | Control | `audit_logs`, `settings` |
 
 ## Users
@@ -162,6 +162,11 @@ as:
 An SMS keeps the phone number it was queued for (`destination`). A push
 goes to every app token the user has at the moment it is sent; tokens FCM
 says are dead are deleted.
+
+`statement_sends` has one row per account and month whose statement was
+sent on the 1st, with the closing balance sent. It is written in the same
+transaction as the notice, and `(accountId, month)` is unique, so two
+servers can't both send it.
 
 ## Not decided yet
 

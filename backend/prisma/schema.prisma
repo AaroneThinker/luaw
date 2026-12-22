@@ -321,6 +321,7 @@ model Account {
   entries            LedgerEntry[]
   collections        Collection[]
   withdrawalRequests WithdrawalRequest[]
+  statementSends     StatementSend[]
 
   @@unique([ownerId, currencyCode])
   @@map("accounts")
@@ -690,4 +691,21 @@ model Setting {
   updatedAt   DateTime @updatedAt
 
   @@map("settings")
+}
+
+// Monthly statements sent to savers (SMS summary and app notice): one row
+// per account and month, saved with the notice, so none is sent twice even
+// with several API servers.
+model StatementSend {
+  id             String   @id @default(uuid()) @db.Char(36)
+  accountId      String   @db.Char(36)
+  month          String   @db.Char(7) // YYYY-MM
+  closingBalance Decimal  @db.Decimal(18, 2) // as sent to the saver
+  createdAt      DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, month])
+  @@index([month])
+  @@map("statement_sends")
 }

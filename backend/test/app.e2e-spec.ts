@@ -10,6 +10,7 @@ import { createHmac, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
+import { StatementSender } from '../src/modules/reports/statement-sender.service.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
@@ -1157,6 +1158,46 @@ describe('LUAW API (e2e)', () => {
           codeSkippedReason: 'Saver lost their phone; checked their ID',
         });
       });
+    });
+
+    it("sends each saver last month's statement on the 1st, once", async () => {
+      // 08:30 Kampala on the 1st of next month: this month is then due.
+      const now = new Date();
+      const first = new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 5, 30),
+      );
+      const month = new Date(first.getTime() - 86_400_000)
+        .toISOString()
+        .slice(0, 7);
+      const sender = new StatementSender(
+        prisma,
+        app.get(StatementSender)['statements'],
+        app.get(StatementSender)['notifications'],
+        { get: (_k: string, fallback: string) => fallback } as any,
+      );
+      expect(await sender.sendDue(first)).toBeGreaterThan(0);
+      const sends = await prisma.statementSend.findMany({
+        where: { accountId, month },
+      });
+      expect(sends).toHaveLength(1);
+      const note = await prisma.notification.findFirst({
+        where: { userId: saverId, type: 'monthly_statement' },
+        include: { deliveries: true },
+      });
+      expect(note?.body).toMatch(/statement, UGX-\d+: opening UGX/);
+      expect(note?.deliveries.map((d) => d.channel)).toContain('SMS');
+
+      // A second server, or the next round, sends nothing again.
+      const again = new StatementSender(
+        prisma,
+        app.get(StatementSender)['statements'],
+        app.get(StatementSender)['notifications'],
+        { get: (_k: string, fallback: string) => fallback } as any,
+      );
+      await again.sendDue(first);
+      expect(
+        await prisma.statementSend.count({ where: { accountId, month } }),
+      ).toBe(1);
     });
 
     it('reverses a collection: an Admin asks, the Super Admin decides', async () => {
