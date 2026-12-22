@@ -1,5 +1,8 @@
 import { createBrowserRouter, Outlet } from 'react-router';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
+import { RegisterSaverPage } from '@/features/admin/savers/RegisterSaverPage';
+import { SaverPage } from '@/features/admin/savers/SaverPage';
+import { SaversPage } from '@/features/admin/savers/SaversPage';
 import { WithdrawalPage } from '@/features/admin/withdrawals/WithdrawalPage';
 import { WithdrawalsPage } from '@/features/admin/withdrawals/WithdrawalsPage';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
@@ -14,11 +17,16 @@ import { NotFound } from './NotFound';
 /** Screens built so far; the rest of the menu shows "coming next". */
 const BUILT: Record<string, React.ReactNode> = {
   '/admin': <DashboardPage />,
+  '/admin/savers': <SaversPage />,
   '/admin/withdrawals': <WithdrawalsPage />,
 };
 
 /** Admin pages that aren't menu items, such as one withdrawal. */
-const ADMIN_PAGES = [{ path: 'withdrawals/:id', element: <WithdrawalPage /> }];
+const ADMIN_PAGES = [
+  { path: 'savers/new', element: <RegisterSaverPage /> },
+  { path: 'savers/:id', element: <SaverPage /> },
+  { path: 'withdrawals/:id', element: <WithdrawalPage /> },
+];
 
 export const routes = [
   { path: '/login', element: <LoginPage /> },

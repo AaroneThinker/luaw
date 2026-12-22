@@ -44,6 +44,13 @@ behind the same host, or put a proxy in front.
   sign out.
 - **Admin dashboard:** items waiting for approval with links; Super Admins see
   savings totals per currency, Admins see their own cash in hand.
+- **Savers** (`/admin/savers`): search by name, phone, username, email or
+  exact customer/account number, and filter by status. **Register a saver**
+  (`/admin/savers/new`): local phone numbers like `0772 123 456` are sent as
+  `+256772123456`. **One saver** (`/admin/savers/:id`): accounts with balance
+  and available, open another currency account, ask to withdraw for a saver
+  without the app, confirm their phone with a code, and add or replace their
+  photo and national ID image (fetched with the token, not public links).
 - **Withdrawals** (`/admin/withdrawals`): filter by status (waiting for
   approval first), open one to approve it or reject it with a reason, and pay
   it out at the counter: send the saver a code, hand over the cash, record the

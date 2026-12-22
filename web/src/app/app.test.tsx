@@ -85,9 +85,9 @@ describe('routing by role', () => {
   });
 
   it('shows "coming next" for a screen not built yet', async () => {
-    renderApp('/admin/savers', admin);
+    renderApp('/admin/reports', admin);
     expect(
-      await screen.findByRole('heading', { name: 'Savers' }),
+      await screen.findByRole('heading', { name: 'Reports' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Coming next')).toBeInTheDocument();
   });
