@@ -611,6 +611,35 @@ describe('LUAW API (e2e)', () => {
           .expect(200);
         await pinLogin(agentPin).expect(200);
       });
+
+      it('locks device sessions left unused, until the PIN unlocks them', async () => {
+        const session = (await pinLogin(agentPin).expect(200)).body;
+        // Last request a day ago: past any idle limit.
+        await prisma.device.update({
+          where: { id: deviceId },
+          data: { lastSeenAt: new Date(Date.now() - 86_400_000) },
+        });
+
+        const me = await request(app.getHttpServer())
+          .get('/api/v1/auth/me')
+          .set('Authorization', `Bearer ${session.accessToken}`)
+          .expect(401);
+        expect(me.body.message).toMatch(
+          /^Locked after \d+ minutes without use/,
+        );
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/refresh')
+          .send({ refreshToken: session.refreshToken })
+          .expect(401);
+
+        const unlocked = await pinLogin(agentPin).expect(200);
+        expect(unlocked.body.idleMinutes).toBeGreaterThan(0);
+        // Every session on the device works again.
+        await request(app.getHttpServer())
+          .get('/api/v1/auth/me')
+          .set('Authorization', `Bearer ${agentToken}`)
+          .expect(200);
+      });
     });
 
     it('syncs an offline queue: a new saver and a collection for them, safely resent', async () => {

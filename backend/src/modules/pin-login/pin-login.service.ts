@@ -376,6 +376,7 @@ export class PinLoginService {
       ...tokens,
       mustChangePassword: user.mustChangePassword,
       mustSetPin: user.role === 'ADMIN' && !user.pinSetAt,
+      idleMinutes: this.auth.deviceIdleMinutes,
     };
   }
 }

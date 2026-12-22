@@ -329,13 +329,15 @@ export class DevicesService {
     };
   }
 
-  /** True while the device belongs to the user and is active. Used on token refresh. */
-  async isActiveFor(deviceId: string, userId: string) {
-    const device = await this.prisma.device.findFirst({
+  /**
+   * The device of a session, while it belongs to the user and is active
+   * (null otherwise), with when it last made a request. Used on token refresh.
+   */
+  async sessionDevice(deviceId: string, userId: string) {
+    return this.prisma.device.findFirst({
       where: { id: deviceId, agentId: userId, status: 'ACTIVE' },
-      select: { id: true },
+      select: { id: true, lastSeenAt: true },
     });
-    return device !== null;
   }
 
   /**

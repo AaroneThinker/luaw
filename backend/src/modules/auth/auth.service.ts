@@ -11,6 +11,7 @@ import type { AccessTokenPayload } from '../../common/types/auth-user.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import { idleMessage, isIdle } from '../../common/security/device-idle.js';
 import { DevicesService } from '../devices/devices.service.js';
 import type { LoginDto } from './dto/login.dto.js';
 
@@ -33,6 +34,8 @@ export interface LoginResult extends TokenPair {
   mustChangePassword: boolean;
   /** An Admin on a linked device with no PIN yet: send them to choose one (PUT /auth/pin). */
   mustSetPin: boolean;
+  /** On a linked device: lock the app after this many minutes without use, as the server does. */
+  idleMinutes?: number;
 }
 
 const hashToken = (token: string) =>
@@ -153,15 +156,21 @@ export class AuthService {
     });
 
     const tokens = await this.issueTokens(user.id, randomUUID(), deviceId);
-    const result = {
+    const result: LoginResult = {
       ...tokens,
       mustChangePassword: user.mustChangePassword,
       mustSetPin:
         user.role === 'ADMIN' && deviceId !== undefined && !user.pinSetAt,
+      ...(deviceId && { idleMinutes: this.deviceIdleMinutes }),
     };
     return linked
       ? { ...result, device: { id: linked.deviceId, secret: linked.secret } }
       : result;
+  }
+
+  /** Minutes without a request before sessions on a device lock (DEVICE_IDLE_MINUTES). */
+  get deviceIdleMinutes(): number {
+    return this.config.get<number>('DEVICE_IDLE_MINUTES', 15);
   }
 
   /** A new login session (token pair), e.g. after a password change. */
@@ -207,12 +216,20 @@ export class AuthService {
       throw new UnauthorizedException('Account is not active');
     }
 
-    if (
-      stored.deviceId &&
-      !(await this.devices.isActiveFor(stored.deviceId, stored.userId))
-    ) {
-      await this.revokeFamily(stored.familyId);
-      throw new UnauthorizedException('This device has been deactivated');
+    if (stored.deviceId) {
+      const device = await this.devices.sessionDevice(
+        stored.deviceId,
+        stored.userId,
+      );
+      if (!device) {
+        await this.revokeFamily(stored.familyId);
+        throw new UnauthorizedException('This device has been deactivated');
+      }
+      // Left unused too long: unlock with the PIN or fingerprint instead.
+      if (isIdle(device.lastSeenAt, this.deviceIdleMinutes)) {
+        await this.revokeFamily(stored.familyId);
+        throw new UnauthorizedException(idleMessage(this.deviceIdleMinutes));
+      }
     }
 
     // Conditional update so two concurrent refreshes can't both succeed.

@@ -44,7 +44,7 @@ describe('AuthService', () => {
     devices = {
       enroll: vi.fn(),
       verifyLogin: vi.fn(),
-      isActiveFor: vi.fn(),
+      sessionDevice: vi.fn(),
     };
     service = new AuthService(prisma, jwt, config, audit, devices);
   });
@@ -172,6 +172,7 @@ describe('AuthService', () => {
       expect(devices.enroll).toHaveBeenCalledWith('K7MQ2XPA', 'agent-1');
       expect(result.device).toEqual({ id: 'dev-1', secret: 's3cret' });
       expect(result.mustSetPin).toBe(true);
+      expect(result.idleMinutes).toBe(15);
       expect(jwt.decode(result.accessToken).did).toBe('dev-1');
       expect(prisma.refreshToken.create.mock.calls[0][0].data.deviceId).toBe(
         'dev-1',
@@ -247,11 +248,44 @@ describe('AuthService', () => {
         expiresAt: new Date(Date.now() + 60_000),
         user: { status: 'ACTIVE' },
       });
-      devices.isActiveFor.mockResolvedValue(false);
+      devices.sessionDevice.mockResolvedValue(null);
       await expect(service.refresh('token')).rejects.toThrow(/deactivated/);
       expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
         where: { familyId: 'fam-1', revokedAt: null },
         data: { revokedAt: expect.any(Date) },
+      });
+    });
+
+    it('ends a device session left unused too long instead of renewing it', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        id: 't1',
+        familyId: 'fam-1',
+        userId: 'agent-1',
+        deviceId: 'dev-1',
+        usedAt: null,
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { status: 'ACTIVE' },
+      });
+      devices.sessionDevice.mockResolvedValue({
+        id: 'dev-1',
+        lastSeenAt: new Date(Date.now() - 16 * 60_000),
+      });
+      await expect(service.refresh('token')).rejects.toThrow(
+        /Locked after 15 minutes without use/,
+      );
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { familyId: 'fam-1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+
+      devices.sessionDevice.mockResolvedValue({
+        id: 'dev-1',
+        lastSeenAt: new Date(Date.now() - 5 * 60_000),
+      });
+      await expect(service.refresh('token')).resolves.toMatchObject({
+        tokenType: 'Bearer',
       });
     });
   });

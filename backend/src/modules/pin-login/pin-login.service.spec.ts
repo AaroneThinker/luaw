@@ -88,6 +88,7 @@ describe('PinLoginService', () => {
       device: { update: vi.fn(), updateMany: vi.fn() },
     };
     auth = {
+      deviceIdleMinutes: 15,
       startSession: vi.fn(async () => ({
         accessToken: 'a',
         refreshToken: 'r',
@@ -171,6 +172,7 @@ describe('PinLoginService', () => {
         accessToken: 'a',
         mustChangePassword: false,
         mustSetPin: false,
+        idleMinutes: 15,
       });
       expect(user.pinFailedAttempts).toBe(0);
       expect(user.lastLoginAt).toBeInstanceOf(Date);

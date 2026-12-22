@@ -6,6 +6,7 @@ import {
   IsString,
   IsTimeZone,
   Matches,
+  Max,
   Min,
   MinLength,
   validateSync,
@@ -52,6 +53,16 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(1)
   AUTH_LOCKOUT_MINUTES = 15;
+
+  /**
+   * Sessions on staff phones and POS terminals end after this many minutes
+   * without a request; the app then asks for the PIN or fingerprint again.
+   */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  DEVICE_IDLE_MINUTES = 15;
 
   @IsOptional()
   @IsString()

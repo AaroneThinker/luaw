@@ -243,6 +243,22 @@ a 6-digit PIN or a fingerprint / Face ID instead.
   can't skip the fingerprint. Linking the device again (a new setup code)
   removes the key; `biometricLogin` on device details shows whether it is on.
 
+## Locking after a time without use
+
+Sessions on a linked phone or POS terminal lock when the device has made no
+request for `DEVICE_IDLE_MINUTES` (15 by default). Its access tokens then
+get 401 `Locked after 15 minutes without use. Unlock with your PIN or
+fingerprint.`, and `/auth/refresh` refuses its refresh tokens (and ends
+that login). A PIN or fingerprint login unlocks the device again.
+
+- Device logins return `idleMinutes`, so the app can lock its screen at
+  the same moment and ask for the PIN or fingerprint.
+- Any request from the device counts as use, including ones made in the
+  background, so the app should make none while its screen is locked.
+- Work done offline sends no requests: when the device is back online
+  after the limit, the app asks for the PIN once, then syncs.
+- Web sessions (no device) don't lock.
+
 Audited as `auth.pin_set`, `auth.pin_changed`, `auth.pin_failed`,
 `auth.pin_locked`, `auth.login_pin`, `auth.login_biometric`,
 `auth.biometric_failed`, `device.biometric_on` and `device.biometric_off`.

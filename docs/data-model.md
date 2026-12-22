@@ -31,7 +31,9 @@ Staff log in on their linked devices with a PIN: `pinHash` (bcrypt),
 `pinSetAt`, and `pinFailedAttempts` (wrong PINs in a row; at 5 only the
 password works). A device can also hold `biometricPublicKey` for
 fingerprint / Face ID login, with `challengeHash` and `challengeExpiresAt`
-for the one live login challenge.
+for the one live login challenge. `lastSeenAt` (when the device last
+made a request, written at most once a minute) also locks its sessions
+after `DEVICE_IDLE_MINUTES` without use.
 
 ## The ledger
 
