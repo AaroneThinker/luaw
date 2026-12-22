@@ -110,11 +110,12 @@ production.
 | GET | `/withdrawals/me` | Saver | own requests, newest first; `?status=`; paged |
 | GET | `/withdrawals/me/:id` | Saver | one of own requests |
 | POST | `/withdrawals/me/:id/cancel` | Saver | call off a request not yet paid out |
+| POST | `/withdrawals` | Super Admin, Admin | `{ accountId, amount, note? }` ask for a saver without the app; the saver gets an SMS, and someone else must approve or pay it. See below |
 | GET | `/withdrawals` | Super Admin, Admin | newest first; `?status=&saverId=&paidOutById=&currency=&from=&to=`; paged |
 | GET | `/withdrawals/:id` | Super Admin, Admin | one request with the saver and payout details |
-| POST | `/withdrawals/:id/approve` | Super Admin, Admin | agree to a PENDING request; the saver is told |
+| POST | `/withdrawals/:id/approve` | Super Admin, Admin | agree to a PENDING request; the saver is told. Not by whoever asked for the saver |
 | POST | `/withdrawals/:id/reject` | Super Admin, Admin | `{ reason }` for a PENDING or APPROVED request; the saver is told why |
-| POST | `/withdrawals/:id/pay` | Super Admin, Admin | `{ method: CASH \| BANK, reference?, latitude?, longitude? }` record the payout; approves a PENDING request too |
+| POST | `/withdrawals/:id/pay` | Super Admin, Admin | `{ method: CASH \| BANK, reference?, latitude?, longitude? }` record the payout; approves a PENDING request too. Not by whoever asked for the saver |
 | POST | `/reversals` | Super Admin, Admin | `{ receiptNumber, reason }` reverses a collection (`RC-...`) or payout (`WD-...`). An Admin's (own entries only) waits for the Super Admin; the Super Admin's applies at once |
 | GET | `/reversals` | Super Admin, Admin | newest first, `?status=PENDING` for the queue. Admins see the ones they asked for and those of their own collections and payouts |
 | GET | `/reversals/:id` | Super Admin, Admin | one reversal |
@@ -400,6 +401,20 @@ Payout methods:
 
 A paid withdrawal can't be undone here; corrections are reversals (below).
 
+### Asking for a saver without the app
+
+Staff can ask on a saver's behalf (`POST /withdrawals`) with the same body
+and the same limit: at most the saver's `available`. There is no code to
+enter. Instead the saver gets an SMS at once: "Grace Admin asked to
+withdraw UGX 100,000 from your savings for you. If you did not ask for
+this, contact LUAW Savings at once." The request shows `requestedBy`
+(`{ id, fullName }`; null when the saver asked from the app), and the audit
+log has `withdrawal.request_for_saver` with the device.
+
+Whoever asked can't approve or pay it out (403); another Admin or the Super
+Admin must. They can still reject it to call it off, and the saver can
+cancel it in the app as usual.
+
 ## Reversals
 
 Nothing in the ledger is ever changed or deleted. A mistake is cancelled by
@@ -457,7 +472,8 @@ Every notification lands in the user's inbox (`/notifications/me`) and goes
 out as a push notification to each app they are signed in to. Money
 movements also go by SMS to the user's phone, prefixed with
 `ORGANISATION_NAME`: collections recorded, approved or rejected, and
-withdrawal payouts. Account approval, withdrawal approval and rejection,
+withdrawal payouts, and withdrawals staff asked for on the saver's behalf.
+Account approval, withdrawal approval and rejection,
 flags for staff and announcements are inbox and push only.
 
 Push and SMS are saved in an outbox with the change they report and sent
@@ -522,6 +538,5 @@ Paged lists return `{ "items": [...], "nextCursor": "<id>" | null }`. Pass
 
 ## Next
 
-Withdrawal requests made by an Admin for a saver without
-the app, OTP check at payout, statements emailed or sent each month on a
+OTP check at payout, statements emailed or sent each month on a
 schedule.

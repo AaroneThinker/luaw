@@ -179,6 +179,7 @@ model User {
   collectionsAsSaver  Collection[]           @relation("CollectionSaver")
   withdrawalRequests  WithdrawalRequest[]    @relation("WithdrawalSaver")
   withdrawalsReviewed WithdrawalRequest[]    @relation("WithdrawalReviewer")
+  withdrawalsAskedFor WithdrawalRequest[]    @relation("WithdrawalRequester")
   withdrawalsPaidOut  WithdrawalRequest[]    @relation("WithdrawalPayer")
   cashHandovers       CashHandover[]         @relation("HandoverAgent")
   dailySummaries      AgentDailySummary[]    @relation("SummaryAgent")
@@ -477,6 +478,9 @@ model WithdrawalRequest {
   currencyCode    String           @db.Char(3) // the account's, kept for cash-in-hand totals
   amount          Decimal          @db.Decimal(18, 2)
   saverNote       String?          @db.VarChar(255) // e.g. school fees
+  // Staff who asked on the saver's behalf (a saver without the app); null
+  // when the saver asked themselves. They can't approve or pay it out.
+  requestedById   String?          @db.Char(36)
   status          WithdrawalStatus @default(PENDING)
   reviewedById    String?          @db.Char(36) // who approved or rejected it
   reviewedAt      DateTime?
@@ -496,6 +500,7 @@ model WithdrawalRequest {
   createdAt       DateTime         @default(now())
 
   saver       User         @relation("WithdrawalSaver", fields: [saverId], references: [id])
+  requestedBy User?        @relation("WithdrawalRequester", fields: [requestedById], references: [id])
   account     Account      @relation(fields: [accountId], references: [id])
   currency    Currency     @relation(fields: [currencyCode], references: [code])
   reviewedBy  User?        @relation("WithdrawalReviewer", fields: [reviewedById], references: [id])

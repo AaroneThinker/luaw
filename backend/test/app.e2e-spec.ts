@@ -1074,6 +1074,41 @@ describe('LUAW API (e2e)', () => {
           .post(`/withdrawals/${asked.body.id}/approve`)
           .expect(409);
       });
+
+      it('lets an Admin ask for a saver, with someone else paying out', async () => {
+        await as(saverToken)
+          .post('/withdrawals', { accountId, amount: '1000' })
+          .expect(403);
+        const asked = await as(agentToken)
+          .post('/withdrawals', { accountId, amount: '1000' })
+          .expect(201);
+        expect(asked.body).toMatchObject({
+          status: 'PENDING',
+          requestedBy: { fullName: expect.any(String) },
+        });
+        // The saver is told by SMS at once.
+        const note = await prisma.notification.findFirst({
+          where: { userId: saverId, type: 'withdrawal_requested_for_you' },
+          include: { deliveries: true },
+        });
+        expect(note?.body).toContain('UGX 1,000');
+        expect(note?.deliveries.map((d) => d.channel)).toContain('SMS');
+
+        // The Admin who asked can't approve or pay it; the Super Admin can.
+        await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/approve`)
+          .expect(403);
+        await as(agentToken)
+          .post(`/withdrawals/${asked.body.id}/pay`, { method: 'CASH' })
+          .expect(403);
+        await as(superToken)
+          .post(`/withdrawals/${asked.body.id}/approve`)
+          .expect(200);
+        const paid = await as(superToken)
+          .post(`/withdrawals/${asked.body.id}/pay`, { method: 'CASH' })
+          .expect(200);
+        expect(paid.body.payout.fromCashInHand).toBe(false);
+      });
     });
 
     it('reverses a collection: an Admin asks, the Super Admin decides', async () => {

@@ -104,7 +104,9 @@ posts the WITHDRAWAL debit (`ledgerEntryId`) and keeps who paid, how
 (`payoutMethod`, `payoutReference`), the device and GPS, and the balance
 printed on the receipt (`balanceAfter`). `fromCashInHand` is true when an
 Admin paid cash from what they hold. `currencyCode` is copied from the
-account.
+account. `requestedById` is the staff member who asked on the saver's
+behalf (null when the saver asked in the app); they can't approve or pay
+out that request.
 
 ## Cash in hand
 

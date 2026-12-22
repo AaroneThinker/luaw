@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { toPage } from '../../common/dto/page-query.dto.js';
 import { Money } from '../../common/money/money.js';
 import type { AuthUser } from '../../common/types/auth-user.js';
@@ -31,6 +32,7 @@ const OPEN = ['PENDING', 'APPROVED'] as const;
 
 const WITHDRAWAL_INCLUDE = {
   account: { include: { currency: true } },
+  requestedBy: { select: { id: true, fullName: true } },
   saver: {
     select: {
       id: true,
@@ -68,6 +70,8 @@ type WithdrawalWithLinks = Prisma.WithdrawalRequestGetPayload<{
  * - The payout can't be for more than the balance at that moment.
  * - Cash an Admin pays out comes out of their cash in hand, so they must
  *   hold enough. A Super Admin's cash payouts are from the office.
+ * - Staff can ask on behalf of a saver without the app. The saver is told
+ *   by SMS straight away, and someone else must approve or pay it out.
  */
 @Injectable()
 export class WithdrawalsService {
@@ -78,68 +82,19 @@ export class WithdrawalsService {
     private readonly audit: AuditLogsService,
     private readonly devices: DevicesService,
     private readonly notifications: NotificationsService,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.organisation = config.get<string>('ORGANISATION_NAME', 'LUAW Savings');
+  }
+
+  private readonly organisation: string;
 
   // ---------- saver ----------
 
   async request(dto: RequestWithdrawalDto, saver: AuthUser) {
-    const amount = Money.of(dto.amount);
-    const id = await this.prisma.$transaction(async (tx) => {
-      // One request at a time per account, so two can't both pass the check.
-      await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${dto.accountId} FOR UPDATE`;
-      const account = await tx.account.findFirst({
-        where: { id: dto.accountId, ownerId: saver.id },
-        include: { currency: true },
-      });
-      if (!account) throw new NotFoundException('Account not found');
-      if (account.status !== 'ACTIVE') {
-        throw new BadRequestException(
-          `This account is ${account.status.toLowerCase()}`,
-        );
-      }
-      const { code, decimalPlaces: dp } = account.currency;
-      if (!Money.isValidAmount(amount, dp)) {
-        throw new BadRequestException(
-          dp === 0
-            ? `${code} amounts must be whole numbers above 0`
-            : `${code} amounts must be above 0 with at most ${dp} decimals`,
-        );
-      }
-      const available = await this.available(account.id, tx);
-      if (amount.greaterThan(available)) {
-        throw new BadRequestException(
-          available.greaterThan(0)
-            ? `You can withdraw at most ${code} ${Money.format(available, dp)}`
-            : 'There is nothing to withdraw from this account',
-        );
-      }
-
-      const request = await tx.withdrawalRequest.create({
-        data: {
-          saverId: saver.id,
-          accountId: account.id,
-          currencyCode: code,
-          amount,
-          saverNote: dto.note,
-        },
-      });
-      await this.audit.record(
-        {
-          actorId: saver.id,
-          action: 'withdrawal.request',
-          entityType: 'withdrawal_request',
-          entityId: request.id,
-          after: {
-            accountId: account.id,
-            currency: code,
-            amount: amount.toString(),
-            availableBefore: available.toString(),
-          },
-        },
-        tx,
-      );
-      return request.id;
-    });
+    const id = await this.prisma.$transaction((tx) =>
+      this.createIn(tx, dto, saver, saver.id),
+    );
     return this.getMine(id, saver);
   }
 
@@ -190,6 +145,29 @@ export class WithdrawalsService {
 
   // ---------- staff ----------
 
+  /**
+   * Ask on behalf of a saver without the app. The saver gets an SMS at once,
+   * and someone else must approve or pay it out.
+   */
+  async requestForSaver(dto: RequestWithdrawalDto, actor: AuthUser) {
+    const id = await this.prisma.$transaction(async (tx) => {
+      const account = await tx.account.findUnique({
+        where: { id: dto.accountId },
+        select: { owner: { select: { id: true, role: true, status: true } } },
+      });
+      if (!account || account.owner.role !== 'SAVER') {
+        throw new NotFoundException('Account not found');
+      }
+      if (account.owner.status !== 'ACTIVE') {
+        throw new BadRequestException(
+          `This saver is ${account.owner.status.toLowerCase()}`,
+        );
+      }
+      return this.createIn(tx, dto, actor, account.owner.id);
+    });
+    return this.get(id);
+  }
+
   /** Requests, newest first. Every Admin can handle every saver's. */
   async list(query: ListWithdrawalsQueryDto) {
     return this.page(
@@ -224,6 +202,7 @@ export class WithdrawalsService {
   async approve(id: string, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
       const w = await this.load(tx, id);
+      assertNotRequester(w, actor, 'approve');
       await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${w.accountId} FOR UPDATE`;
       // Other approved requests come first; pending ones don't block this.
       const [balance, approved] = await Promise.all([
@@ -360,6 +339,7 @@ export class WithdrawalsService {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR UPDATE`;
     }
     const w = await this.load(tx, id);
+    assertNotRequester(w, actor, 'pay out');
     await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${w.accountId} FOR UPDATE`;
     const cur = w.currencyCode;
     const dp = w.account.currency.decimalPlaces;
@@ -458,6 +438,101 @@ export class WithdrawalsService {
 
   // ---------- helpers ----------
 
+  /**
+   * Saves a request on `saverId`'s account. `actor` is the saver, or staff
+   * asking for them. Never for more than the saver can still ask for.
+   */
+  private async createIn(
+    tx: Db,
+    dto: RequestWithdrawalDto,
+    actor: AuthUser,
+    saverId: string,
+  ) {
+    const amount = Money.of(dto.amount);
+    const forSaver = actor.id !== saverId;
+    if (forSaver && actor.deviceId) {
+      await this.devices.assertUsable(actor.deviceId, actor.id, tx);
+    }
+    // One request at a time per account, so two can't both pass the check.
+    await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${dto.accountId} FOR UPDATE`;
+    const account = await tx.account.findFirst({
+      where: { id: dto.accountId, ownerId: saverId },
+      include: { currency: true },
+    });
+    if (!account) throw new NotFoundException('Account not found');
+    if (account.status !== 'ACTIVE') {
+      throw new BadRequestException(
+        `This account is ${account.status.toLowerCase()}`,
+      );
+    }
+    const { code, decimalPlaces: dp } = account.currency;
+    if (!Money.isValidAmount(amount, dp)) {
+      throw new BadRequestException(
+        dp === 0
+          ? `${code} amounts must be whole numbers above 0`
+          : `${code} amounts must be above 0 with at most ${dp} decimals`,
+      );
+    }
+    const available = await this.available(account.id, tx);
+    if (amount.greaterThan(available)) {
+      const who = forSaver ? 'The saver' : 'You';
+      throw new BadRequestException(
+        available.greaterThan(0)
+          ? `${who} can withdraw at most ${code} ${Money.format(available, dp)}`
+          : 'There is nothing to withdraw from this account',
+      );
+    }
+
+    const request = await tx.withdrawalRequest.create({
+      data: {
+        saverId,
+        accountId: account.id,
+        currencyCode: code,
+        amount,
+        saverNote: dto.note,
+        requestedById: forSaver ? actor.id : null,
+      },
+    });
+    await this.audit.record(
+      {
+        actorId: actor.id,
+        action: forSaver
+          ? 'withdrawal.request_for_saver'
+          : 'withdrawal.request',
+        entityType: 'withdrawal_request',
+        entityId: request.id,
+        after: {
+          ...(forSaver ? { saverId } : {}),
+          accountId: account.id,
+          currency: code,
+          amount: amount.toString(),
+          availableBefore: available.toString(),
+        },
+        ...(forSaver ? { deviceId: actor.deviceId } : {}),
+      },
+      tx,
+    );
+    if (forSaver) {
+      // The saver's check that nobody asks in their name without them.
+      const staff = await tx.user.findUnique({
+        where: { id: actor.id },
+        select: { fullName: true },
+      });
+      await this.notifications.notify(
+        {
+          userId: saverId,
+          type: 'withdrawal_requested_for_you',
+          title: 'Withdrawal requested',
+          body: `${staff?.fullName ?? 'Staff'} asked to withdraw ${code} ${Money.format(amount, dp)} from your savings for you. If you did not ask for this, contact ${this.organisation} at once.`,
+          data: { withdrawalId: request.id, accountId: account.id },
+          sms: true,
+        },
+        tx,
+      );
+    }
+    return request.id;
+  }
+
   /** What the saver can still ask for: balance minus requests not yet paid out. */
   async available(accountId: string, db: Db = this.prisma) {
     const available = await this.ledger.available([accountId], db);
@@ -534,6 +609,8 @@ function toView(w: WithdrawalWithLinks, forSaver: boolean) {
     amount: Money.toApi(w.amount, dp),
     amountFormatted: Money.format(w.amount, dp),
     note: w.saverNote,
+    /** Staff who asked for the saver; null when the saver asked from the app. */
+    requestedBy: w.requestedBy,
     createdAt: w.createdAt,
     reviewedBy: w.reviewedBy,
     reviewedAt: w.reviewedAt,
@@ -562,6 +639,19 @@ function toView(w: WithdrawalWithLinks, forSaver: boolean) {
         }
       : null,
   };
+}
+
+/** Whoever asked on the saver's behalf can't also approve or pay it out. */
+function assertNotRequester(
+  w: { requestedById: string | null },
+  actor: AuthUser,
+  what: string,
+) {
+  if (w.requestedById === actor.id) {
+    throw new ForbiddenException(
+      `You asked for this withdrawal for the saver, so someone else must ${what} it`,
+    );
+  }
 }
 
 function isUniqueViolation(e: unknown): boolean {

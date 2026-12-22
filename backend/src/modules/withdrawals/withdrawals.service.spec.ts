@@ -44,6 +44,7 @@ const withdrawal = (overrides: object = {}) => ({
   currencyCode: 'UGX',
   amount: D('100000'),
   saverNote: 'School fees',
+  requestedById: null,
   status: 'PENDING',
   reviewedById: null,
   reviewedAt: null,
@@ -67,6 +68,7 @@ const withdrawal = (overrides: object = {}) => ({
     phone: '+256700000001',
     saverProfile: { customerNumber: 'C000000001' },
   },
+  requestedBy: null,
   reviewedBy: null,
   paidOutBy: null,
   ledgerEntry: null,
@@ -77,7 +79,8 @@ describe('WithdrawalsService', () => {
   const prisma = {
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
-    account: { findFirst: vi.fn() },
+    account: { findFirst: vi.fn(), findUnique: vi.fn() },
+    user: { findUnique: vi.fn() },
     withdrawalRequest: {
       create: vi.fn(),
       findFirst: vi.fn(),
@@ -107,11 +110,19 @@ describe('WithdrawalsService', () => {
     audit,
     devices,
     notifications,
+    {
+      get: (key: string, fallback: string) =>
+        key === 'ORGANISATION_NAME' ? 'Kawempe Savers' : fallback,
+    } as any,
   );
 
   beforeEach(() => {
     vi.clearAllMocks();
     prisma.account.findFirst.mockResolvedValue(account());
+    prisma.account.findUnique.mockResolvedValue({
+      owner: { id: 'saver-1', role: 'SAVER', status: 'ACTIVE' },
+    });
+    prisma.user.findUnique.mockResolvedValue({ fullName: 'Grace Admin' });
     prisma.withdrawalRequest.create.mockResolvedValue({ id: 'w-1' });
     prisma.withdrawalRequest.findFirst.mockResolvedValue(withdrawal());
     prisma.withdrawalRequest.findUnique.mockResolvedValue(withdrawal());
@@ -150,7 +161,10 @@ describe('WithdrawalsService', () => {
         accountId: 'acc-1',
         currencyCode: 'UGX',
         saverNote: 'School fees',
+        requestedById: null,
       });
+      expect(audit.record.mock.calls[0][0].action).toBe('withdrawal.request');
+      expect(notifications.notify).not.toHaveBeenCalled();
       expect(view).toMatchObject({
         status: 'PENDING',
         amountFormatted: '100,000',
@@ -190,6 +204,96 @@ describe('WithdrawalsService', () => {
       await expect(
         service.request({ ...dto, amount: '10.50' }, saver),
       ).rejects.toThrow('whole numbers');
+    });
+  });
+
+  describe('requestForSaver', () => {
+    const dto = { accountId: 'acc-1', amount: '100000' };
+
+    it('asks for the saver, records who asked and texts the saver', async () => {
+      const view = await service.requestForSaver(dto, admin);
+      expect(devices.assertUsable).toHaveBeenCalledWith(
+        'device-1',
+        'admin-1',
+        prisma,
+      );
+      expect(prisma.account.findFirst.mock.calls[0][0].where).toEqual({
+        id: 'acc-1',
+        ownerId: 'saver-1',
+      });
+      expect(
+        prisma.withdrawalRequest.create.mock.calls[0][0].data,
+      ).toMatchObject({ saverId: 'saver-1', requestedById: 'admin-1' });
+      expect(audit.record.mock.calls[0][0]).toMatchObject({
+        actorId: 'admin-1',
+        action: 'withdrawal.request_for_saver',
+        deviceId: 'device-1',
+        after: { saverId: 'saver-1' },
+      });
+      const note = notifications.notify.mock.calls[0][0];
+      expect(note).toMatchObject({ userId: 'saver-1', sms: true });
+      expect(note.body).toBe(
+        'Grace Admin asked to withdraw UGX 100,000 from your savings for you. If you did not ask for this, contact Kawempe Savers at once.',
+      );
+      // Staff get the staff view.
+      expect(view.saver).toBeDefined();
+    });
+
+    it("refuses an account that isn't a saver's", async () => {
+      prisma.account.findUnique.mockResolvedValue({
+        owner: { id: 'admin-2', role: 'ADMIN', status: 'ACTIVE' },
+      });
+      await expect(service.requestForSaver(dto, admin)).rejects.toThrow(
+        NotFoundException,
+      );
+      prisma.account.findUnique.mockResolvedValue(null);
+      await expect(service.requestForSaver(dto, admin)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.withdrawalRequest.create).not.toHaveBeenCalled();
+    });
+
+    it("refuses a saver who isn't active", async () => {
+      prisma.account.findUnique.mockResolvedValue({
+        owner: { id: 'saver-1', role: 'SAVER', status: 'SUSPENDED' },
+      });
+      await expect(service.requestForSaver(dto, admin)).rejects.toThrow(
+        'This saver is suspended',
+      );
+    });
+
+    it('keeps to what the saver can still ask for', async () => {
+      ledger.balance.mockResolvedValue(D('60000'));
+      await expect(service.requestForSaver(dto, admin)).rejects.toThrow(
+        'The saver can withdraw at most UGX 60,000',
+      );
+      expect(notifications.notify).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when staff asked for the saver', () => {
+    beforeEach(() => {
+      prisma.withdrawalRequest.findUnique.mockResolvedValue(
+        withdrawal({ requestedById: 'admin-1' }),
+      );
+    });
+
+    it("the one who asked can't approve or pay it out", async () => {
+      await expect(service.approve('w-1', admin)).rejects.toThrow(
+        'You asked for this withdrawal for the saver, so someone else must approve it',
+      );
+      await expect(
+        service.payOut('w-1', { method: 'CASH' }, admin),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.withdrawalRequest.updateMany).not.toHaveBeenCalled();
+      expect(prisma.ledgerEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('someone else can, and the one who asked can still reject it', async () => {
+      await service.approve('w-1', superAdmin);
+      expect(prisma.withdrawalRequest.updateMany).toHaveBeenCalledTimes(1);
+      await service.reject('w-1', 'Asked by mistake', admin);
+      expect(prisma.withdrawalRequest.updateMany).toHaveBeenCalledTimes(2);
     });
   });
 

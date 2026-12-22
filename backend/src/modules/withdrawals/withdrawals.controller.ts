@@ -62,6 +62,18 @@ export class MyWithdrawalsController {
 export class WithdrawalsController {
   constructor(private readonly withdrawals: WithdrawalsService) {}
 
+  /**
+   * Ask on behalf of a saver without the app. The saver is told by SMS at
+   * once; someone else must approve or pay it out.
+   */
+  @Post()
+  requestForSaver(
+    @Body() dto: RequestWithdrawalDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.withdrawals.requestForSaver(dto, user);
+  }
+
   /** Requests, newest first; ?status=PENDING for the ones to review. */
   @Get()
   list(@Query() query: ListWithdrawalsQueryDto) {
