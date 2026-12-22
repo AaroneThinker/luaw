@@ -104,8 +104,8 @@ posts the WITHDRAWAL debit (`ledgerEntryId`) and keeps who paid, the
 device and GPS, and the balance printed on the receipt (`balanceAfter`).
 Payouts are always cash at the office. `payoutOtpId` is the code the saver
 gave from their phone; when the Super Admin paid without one,
-`payoutCodeSkipReason` says why. `fromCashInHand` is true when an Admin
-paid from the cash they hold. `currencyCode` is copied from the
+`payoutCodeSkipReason` says why. Payouts are office cash and never touch an
+Admin's cash in hand. `currencyCode` is copied from the
 account. `requestedById` is the staff member who asked on the saver's
 behalf (null when the saver asked in the app); they can't approve or pay
 out that request.
@@ -115,9 +115,9 @@ out that request.
 An Admin's cash in hand per currency = their collections, except those
 whose ledger entry was rejected, minus their `cash_handovers`, except
 flagged ones (cash to the office, or banked into one of the
-`bank_accounts` with a deposit-slip reference), minus withdrawals they paid
-out in cash (`fromCashInHand`), minus their collections reversed, plus
-their cash payouts reversed (each counted when the reversal took effect).
+`bank_accounts` with a deposit-slip reference), minus their collections
+reversed (counted when the reversal took effect). Withdrawals are paid from
+office cash and don't come into it.
 It is computed, not stored.
 `collections.currencyCode` is copied from the account so this needs no
 join.

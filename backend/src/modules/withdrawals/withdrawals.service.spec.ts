@@ -54,7 +54,6 @@ const withdrawal = (overrides: object = {}) => ({
   payoutCodeSkipReason: null,
   paidOutById: null,
   paidOutAt: null,
-  fromCashInHand: false,
   balanceAfter: null,
   deviceId: null,
   latitude: null,
@@ -99,7 +98,6 @@ describe('WithdrawalsService', () => {
     heldForWithdrawals: vi.fn(),
     available: vi.fn(),
   } as any;
-  const cash = { heldBy: vi.fn() } as any;
   const audit = { record: vi.fn() } as any;
   const devices = { assertUsable: vi.fn() } as any;
   const notifications = { notify: vi.fn() } as any;
@@ -107,7 +105,6 @@ describe('WithdrawalsService', () => {
   const service = new WithdrawalsService(
     prisma,
     ledger,
-    cash,
     audit,
     devices,
     notifications,
@@ -152,7 +149,6 @@ describe('WithdrawalsService', () => {
       const held = await ledger.heldForWithdrawals(ids);
       return new Map([[ids[0], balance.minus(held.get(ids[0]) ?? D('0'))]]);
     });
-    cash.heldBy.mockResolvedValue(D('500000'));
   });
 
   describe('request', () => {
@@ -412,7 +408,7 @@ describe('WithdrawalsService', () => {
       longitude: 32.58,
     };
 
-    it("posts the debit, takes it from the Admin's cash and tells the saver", async () => {
+    it('posts the debit and tells the saver', async () => {
       await service.payOut('w-1', cashPayout, admin);
       expect(otp.check).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'saver-1', phone: '+256700000001' }),
@@ -426,7 +422,6 @@ describe('WithdrawalsService', () => {
         'admin-1',
         prisma,
       );
-      expect(cash.heldBy).toHaveBeenCalledWith('admin-1', 'UGX', prisma);
       expect(prisma.ledgerEntry.create.mock.calls[0][0].data).toMatchObject({
         accountId: 'acc-1',
         type: 'WITHDRAWAL',
@@ -442,7 +437,6 @@ describe('WithdrawalsService', () => {
         payoutOtpId: 'otp-1',
         payoutCodeSkipReason: null,
         paidOutById: 'admin-1',
-        fromCashInHand: true,
         ledgerEntryId: 'entry-1',
         deviceId: 'device-1',
       });
@@ -450,14 +444,6 @@ describe('WithdrawalsService', () => {
       expect(notifications.notify.mock.calls[0][0].body).toMatch(
         /^UGX 100,000 withdrawn\. New balance: UGX 250,000\. Receipt no\. WD-/,
       );
-    });
-
-    it('refuses more cash than the Admin holds', async () => {
-      cash.heldBy.mockResolvedValue(D('40000'));
-      await expect(service.payOut('w-1', cashPayout, admin)).rejects.toThrow(
-        "You hold UGX 40,000; you can't pay out UGX 100,000",
-      );
-      expect(prisma.ledgerEntry.create).not.toHaveBeenCalled();
     });
 
     it('stops at a wrong code before anything is paid', async () => {
@@ -506,7 +492,6 @@ describe('WithdrawalsService', () => {
       ).toMatchObject({
         payoutOtpId: null,
         payoutCodeSkipReason: 'Saver lost their phone; checked their ID',
-        fromCashInHand: false,
       });
       expect(audit.record.mock.calls[0][0].after).toMatchObject({
         confirmedWithCode: false,
@@ -521,18 +506,15 @@ describe('WithdrawalsService', () => {
       );
     });
 
-    it('needs a device for an Admin paying cash', async () => {
-      await expect(
-        service.payOut('w-1', cashPayout, { ...admin, deviceId: undefined }),
-      ).rejects.toThrow(ForbiddenException);
-    });
-
-    it("doesn't touch cash in hand for a Super Admin", async () => {
-      await service.payOut('w-1', cashPayout, superAdmin);
-      expect(cash.heldBy).not.toHaveBeenCalled();
-      expect(
-        prisma.withdrawalRequest.updateMany.mock.calls[0][0].data,
-      ).toMatchObject({ fromCashInHand: false, payoutOtpId: 'otp-1' });
+    it('lets an Admin pay out at the office without a registered device', async () => {
+      await service.payOut('w-1', cashPayout, {
+        ...admin,
+        deviceId: undefined,
+      });
+      expect(devices.assertUsable).not.toHaveBeenCalled();
+      // Office cash: the Admin's cash in hand isn't locked or checked.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.withdrawalRequest.updateMany).toHaveBeenCalledTimes(1);
     });
 
     it("doesn't pay out twice", async () => {
@@ -561,7 +543,6 @@ describe('WithdrawalsService', () => {
       withdrawal({
         status: 'PAID',
         payoutOtpId: 'otp-1',
-        fromCashInHand: true,
         balanceAfter: D('250000'),
         paidOutBy: { id: 'admin-1', fullName: 'Grace Admin' },
         ledgerEntry: { receiptNumber: 'WD-20261221-ABCDEF', reversals: [] },
@@ -572,7 +553,6 @@ describe('WithdrawalsService', () => {
     expect(view.payout).toMatchObject({
       receiptNumber: 'WD-20261221-ABCDEF',
       balanceAfterFormatted: '250,000',
-      fromCashInHand: true,
       confirmedWithCode: true,
       codeSkippedReason: null,
     });

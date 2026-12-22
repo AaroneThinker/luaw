@@ -18,10 +18,8 @@ import { DayEndService } from './day-end.service.js';
  * stored. Admins hand cash over at the office or bank it; the Super Admin
  * confirms or flags each handover. At the end of the day the Admin declares
  * the cash they counted, and the Super Admin reconciles or flags the
- * difference. Also: the bank accounts Admins deposit into.
- *
- * Next: whether cash withdrawals paid out in the field come out of the
- * Admin's cash in hand (withdrawals module).
+ * difference. Also: the bank accounts Admins deposit into. Withdrawals are
+ * paid out at the office and never touch an Admin's cash in hand.
  */
 @Module({
   imports: [DevicesModule, NotificationsModule],

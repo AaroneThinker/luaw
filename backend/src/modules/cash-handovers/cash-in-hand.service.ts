@@ -16,21 +16,13 @@ export interface CashTotals {
   handedOver: Prisma.Decimal;
   /** The part of handedOver the Super Admin hasn't confirmed yet. */
   awaitingConfirmation: Prisma.Decimal;
-  /** Withdrawals the Admin paid out in cash from what they hold. */
-  paidOut: Prisma.Decimal;
   /** The Admin's collections reversed, counted when the reversal took effect. */
   collectionsReversed: Prisma.Decimal;
-  /** The Admin's cash payouts reversed (the cash is back with them). */
-  payoutsReversed: Prisma.Decimal;
 }
 
-/** collected - collectionsReversed - handedOver - paidOut + payoutsReversed. */
+/** collected - collectionsReversed - handedOver. */
 export const cashInHand = (t: CashTotals) =>
-  t.collected
-    .minus(t.collectionsReversed)
-    .minus(t.handedOver)
-    .minus(t.paidOut)
-    .plus(t.payoutsReversed);
+  t.collected.minus(t.collectionsReversed).minus(t.handedOver);
 
 export interface TotalsFilter {
   agentId?: string;
@@ -45,9 +37,9 @@ export interface TotalsFilter {
  * from the records every time, never stored:
  *
  *   cash in hand = collections (not rejected) - handovers (not flagged)
- *                  - withdrawals the Admin paid out in cash
- *                  - their collections reversed + their cash payouts reversed
+ *                  - their collections reversed
  *
+ * Withdrawals are paid out at the office, never from an Admin's cash.
  * A reversal counts on the day it took effect, not the day of the entry it
  * cancels, so days already reviewed don't change afterwards.
  */
@@ -73,74 +65,45 @@ export class CashInHandService {
       handedOverAt: range,
     };
 
-    const [collected, handedOver, unconfirmed, paidOut, reversals] =
-      await Promise.all([
-        db.collection.groupBy({
-          by: ['agentId', 'currencyCode'],
-          where: {
-            agentId: filter.agentId,
-            currencyCode: filter.currencyCode,
-            collectedAt: range,
-            ledgerEntry: { is: { status: { not: 'REJECTED' } } },
-          },
-          _sum: { amount: true },
-        }),
-        db.cashHandover.groupBy({
-          by: ['agentId', 'currencyCode'],
-          where: { ...handoverWhere, status: { not: 'FLAGGED' } },
-          _sum: { amount: true },
-        }),
-        db.cashHandover.groupBy({
-          by: ['agentId', 'currencyCode'],
-          where: { ...handoverWhere, status: 'SUBMITTED' },
-          _sum: { amount: true },
-        }),
-        db.withdrawalRequest.groupBy({
-          by: ['paidOutById', 'currencyCode'],
-          where: {
-            paidOutById: filter.agentId ?? { not: null },
-            currencyCode: filter.currencyCode,
-            paidOutAt: range,
-            status: 'PAID',
-            fromCashInHand: true,
-          },
-          _sum: { amount: true },
-        }),
-        db.ledgerEntry.findMany({
-          where: {
-            type: 'REVERSAL',
-            status: 'APPROVED',
-            occurredAt: range,
-            account: { currencyCode: filter.currencyCode },
-            reverses: {
-              OR: [
-                { collection: { agentId: filter.agentId } },
-                {
-                  withdrawalRequest: {
-                    paidOutById: filter.agentId ?? { not: null },
-                    fromCashInHand: true,
-                  },
-                },
-              ],
+    const [collected, handedOver, unconfirmed, reversals] = await Promise.all([
+      db.collection.groupBy({
+        by: ['agentId', 'currencyCode'],
+        where: {
+          agentId: filter.agentId,
+          currencyCode: filter.currencyCode,
+          collectedAt: range,
+          ledgerEntry: { is: { status: { not: 'REJECTED' } } },
+        },
+        _sum: { amount: true },
+      }),
+      db.cashHandover.groupBy({
+        by: ['agentId', 'currencyCode'],
+        where: { ...handoverWhere, status: { not: 'FLAGGED' } },
+        _sum: { amount: true },
+      }),
+      db.cashHandover.groupBy({
+        by: ['agentId', 'currencyCode'],
+        where: { ...handoverWhere, status: 'SUBMITTED' },
+        _sum: { amount: true },
+      }),
+      db.ledgerEntry.findMany({
+        where: {
+          type: 'REVERSAL',
+          status: 'APPROVED',
+          occurredAt: range,
+          account: { currencyCode: filter.currencyCode },
+          reverses: { collection: { agentId: filter.agentId } },
+        },
+        select: {
+          amount: true,
+          reverses: {
+            select: {
+              collection: { select: { agentId: true, currencyCode: true } },
             },
           },
-          select: {
-            amount: true,
-            reverses: {
-              select: {
-                collection: { select: { agentId: true, currencyCode: true } },
-                withdrawalRequest: {
-                  select: {
-                    paidOutById: true,
-                    currencyCode: true,
-                    fromCashInHand: true,
-                  },
-                },
-              },
-            },
-          },
-        }),
-      ]);
+        },
+      }),
+    ]);
 
     const rows = new Map<string, CashTotals>();
     const row = (agentId: string, currencyCode: string) => {
@@ -153,9 +116,7 @@ export class CashInHandService {
           collected: Money.zero(),
           handedOver: Money.zero(),
           awaitingConfirmation: Money.zero(),
-          paidOut: Money.zero(),
           collectionsReversed: Money.zero(),
-          payoutsReversed: Money.zero(),
         };
         rows.set(key, r);
       }
@@ -171,21 +132,11 @@ export class CashInHandService {
       row(g.agentId, g.currencyCode).awaitingConfirmation =
         g._sum.amount ?? Money.zero();
     }
-    for (const g of paidOut) {
-      if (!g.paidOutById) continue;
-      row(g.paidOutById, g.currencyCode).paidOut =
-        g._sum.amount ?? Money.zero();
-    }
     for (const r of reversals) {
       const c = r.reverses?.collection;
-      const w = r.reverses?.withdrawalRequest;
-      if (c) {
-        const t = row(c.agentId, c.currencyCode);
-        t.collectionsReversed = t.collectionsReversed.plus(r.amount);
-      } else if (w?.paidOutById && w.fromCashInHand) {
-        const t = row(w.paidOutById, w.currencyCode);
-        t.payoutsReversed = t.payoutsReversed.plus(r.amount);
-      }
+      if (!c) continue;
+      const t = row(c.agentId, c.currencyCode);
+      t.collectionsReversed = t.collectionsReversed.plus(r.amount);
     }
     return [...rows.values()];
   }
@@ -229,9 +180,7 @@ export class CashInHandService {
               collected: t.collected,
               handedOver: t.handedOver,
               awaitingConfirmation: t.awaitingConfirmation,
-              paidOut: t.paidOut,
               collectionsReversed: t.collectionsReversed,
-              payoutsReversed: t.payoutsReversed,
               cashInHand: cashInHand(t),
             },
             dp,

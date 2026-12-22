@@ -492,7 +492,6 @@ model WithdrawalRequest {
   // Payout, set when PAID: always cash, handed to the saver at the office.
   paidOutById          String?          @db.Char(36)
   paidOutAt            DateTime?
-  fromCashInHand       Boolean          @default(false) // paid by an Admin from the cash they hold
   // The code the saver gave from their phone; or, when the Super Admin paid
   // without one, the reason.
   payoutOtpId          String?          @db.Char(36)

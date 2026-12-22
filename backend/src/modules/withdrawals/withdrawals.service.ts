@@ -12,7 +12,6 @@ import type { AuthUser } from '../../common/types/auth-user.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
-import { CashInHandService } from '../cash-handovers/cash-in-hand.service.js';
 import { DevicesService } from '../devices/devices.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { OtpService } from '../otp/otp.service.js';
@@ -72,8 +71,8 @@ type WithdrawalWithLinks = Prisma.WithdrawalRequestGetPayload<{
  * - Payouts are cash, handed to the saver at the office, against a code
  *   sent to the saver's phone. Only the Super Admin can pay without it, and
  *   must say why.
- * - Cash an Admin pays out comes out of their cash in hand, so they must
- *   hold enough. A Super Admin's cash payouts are from the office.
+ * - Payouts are office cash for Admins and the Super Admin alike; they
+ *   never touch an Admin's cash in hand (what they collected in the field).
  * - Staff can ask on behalf of a saver without the app. The saver is told
  *   by SMS straight away, and someone else must approve or pay it out.
  */
@@ -82,7 +81,6 @@ export class WithdrawalsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerService,
-    private readonly cash: CashInHandService,
     private readonly audit: AuditLogsService,
     private readonly devices: DevicesService,
     private readonly notifications: NotificationsService,
@@ -340,12 +338,6 @@ export class WithdrawalsService {
    * balance. A PENDING request is approved and paid in one step.
    */
   async payOut(id: string, dto: PayOutDto, actor: AuthUser) {
-    const fromCashInHand = actor.role === 'ADMIN';
-    if (fromCashInHand && !actor.deviceId) {
-      throw new ForbiddenException(
-        'Pay out cash from your registered phone or POS terminal',
-      );
-    }
     if (dto.skipCodeReason) {
       if (actor.role !== 'SUPER_ADMIN') {
         throw new ForbiddenException(
@@ -372,7 +364,7 @@ export class WithdrawalsService {
     for (let attempt = 1; ; attempt++) {
       try {
         await this.prisma.$transaction((tx) =>
-          this.payOutIn(tx, id, dto, actor, fromCashInHand, otpId),
+          this.payOutIn(tx, id, dto, actor, otpId),
         );
         return this.get(id);
       } catch (e) {
@@ -401,15 +393,10 @@ export class WithdrawalsService {
     id: string,
     dto: PayOutDto,
     actor: AuthUser,
-    fromCashInHand: boolean,
     otpId: string | undefined,
   ) {
     if (actor.deviceId) {
       await this.devices.assertUsable(actor.deviceId, actor.id, tx);
-    }
-    // The Admin first (as collections and handovers do), then the account.
-    if (fromCashInHand) {
-      await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR UPDATE`;
     }
     const w = await this.load(tx, id);
     assertNotRequester(w, actor, 'pay out');
@@ -428,16 +415,6 @@ export class WithdrawalsService {
         `The balance is ${cur} ${Money.format(balance, dp)}; it can't pay out ${cur} ${Money.format(w.amount, dp)}`,
       );
     }
-    let heldBefore: Prisma.Decimal | undefined;
-    if (fromCashInHand) {
-      heldBefore = await this.cash.heldBy(actor.id, cur, tx);
-      if (w.amount.greaterThan(heldBefore)) {
-        throw new BadRequestException(
-          `You hold ${cur} ${Money.format(heldBefore, dp)}; you can't pay out ${cur} ${Money.format(w.amount, dp)}`,
-        );
-      }
-    }
-
     // Used up only if the payout is saved.
     if (otpId) await this.otp.consume(otpId, tx);
 
@@ -466,7 +443,6 @@ export class WithdrawalsService {
       payoutCodeSkipReason: dto.skipCodeReason ?? null,
       paidOutById: actor.id,
       paidOutAt: now,
-      fromCashInHand,
       balanceAfter,
       deviceId: actor.deviceId,
       latitude: dto.latitude,
@@ -500,8 +476,6 @@ export class WithdrawalsService {
             : {}),
           receiptNumber: entry.receiptNumber,
           balanceAfter: balanceAfter.toString(),
-          fromCashInHand,
-          ...(heldBefore ? { heldBefore: heldBefore.toString() } : {}),
         },
         deviceId: actor.deviceId,
         latitude: dto.latitude?.toString(),
@@ -704,7 +678,6 @@ function toView(w: WithdrawalWithLinks, forSaver: boolean) {
           ...(forSaver
             ? {}
             : {
-                fromCashInHand: w.fromCashInHand,
                 /** The saver gave the code from their phone. */
                 confirmedWithCode: w.payoutOtpId !== null,
                 /** Why the Super Admin paid without the code. */

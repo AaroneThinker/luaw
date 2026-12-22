@@ -40,7 +40,6 @@ function makePrisma() {
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
     collection: { groupBy: vi.fn() },
-    withdrawalRequest: { groupBy: vi.fn() },
     // Reversals of collections and payouts; none unless a test adds some.
     ledgerEntry: { findMany: vi.fn(async () => []) },
     cashHandover: {
@@ -87,16 +86,9 @@ function setTotals(
     collected?: any[];
     handedOver?: any[];
     unconfirmed?: any[];
-    paidOut?: any[];
   },
 ) {
   prisma.collection.groupBy.mockResolvedValue(t.collected ?? []);
-  prisma.withdrawalRequest.groupBy.mockResolvedValue(
-    (t.paidOut ?? []).map(({ agentId, ...g }: any) => ({
-      paidOutById: agentId,
-      ...g,
-    })),
-  );
   prisma.cashHandover.groupBy.mockImplementation(({ where }: any) =>
     Promise.resolve(
       where.status === 'SUBMITTED'
@@ -161,26 +153,9 @@ describe('CashInHandService', () => {
     expect((await service.heldBy('admin-1', 'UGX')).isZero()).toBe(true);
   });
 
-  it('takes off cash the Admin paid out for withdrawals', async () => {
+  it("counts reversals of the Admin's collections, not of payouts", async () => {
     setTotals(prisma, {
       collected: [group('admin-1', 'UGX', '300000')],
-      handedOver: [group('admin-1', 'UGX', '120000')],
-      paidOut: [group('admin-1', 'UGX', '50000')],
-    });
-    expect((await service.heldBy('admin-1', 'UGX')).toString()).toBe('130000');
-    expect(
-      prisma.withdrawalRequest.groupBy.mock.calls[0][0].where,
-    ).toMatchObject({
-      paidOutById: 'admin-1',
-      status: 'PAID',
-      fromCashInHand: true,
-    });
-  });
-
-  it("counts reversals of the Admin's collections and cash payouts", async () => {
-    setTotals(prisma, {
-      collected: [group('admin-1', 'UGX', '300000')],
-      paidOut: [group('admin-1', 'UGX', '50000')],
     });
     prisma.ledgerEntry.findMany.mockResolvedValueOnce([
       // A collection entered twice: the cash was never there.
@@ -188,27 +163,15 @@ describe('CashInHandService', () => {
         amount: D('40000'),
         reverses: {
           collection: { agentId: 'admin-1', currencyCode: 'UGX' },
-          withdrawalRequest: null,
         },
       },
-      // A payout recorded but not made: the cash is still with them.
-      {
-        amount: D('10000'),
-        reverses: {
-          collection: null,
-          withdrawalRequest: {
-            paidOutById: 'admin-1',
-            currencyCode: 'UGX',
-            fromCashInHand: true,
-          },
-        },
-      },
+      // A payout reversal: office cash, nothing to do with the Admin.
+      { amount: D('10000'), reverses: { collection: null } },
     ]);
     const [t] = await service.totals({ agentId: 'admin-1' });
     expect(t.collectionsReversed.toString()).toBe('40000');
-    expect(t.payoutsReversed.toString()).toBe('10000');
-    // 300,000 - 40,000 - 50,000 + 10,000
-    expect(cashInHand(t).toString()).toBe('220000');
+    // 300,000 - 40,000
+    expect(cashInHand(t).toString()).toBe('260000');
     // Counted on the day the reversal took effect.
     expect(prisma.ledgerEntry.findMany.mock.calls[0][0].where).toMatchObject({
       type: 'REVERSAL',

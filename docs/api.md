@@ -93,7 +93,7 @@ production.
 | GET | `/sync/savers` | Super Admin, Admin (on a device) | savers and accounts for offline search and card lookup; `?since=&cursor=&limit=` (up to 500) |
 | GET | `/sync/logs` | Super Admin, Admin | sync history; `?deviceId=&status=`, Super Admin also `&agentId=`; paged |
 | POST | `/devices/:id/enrollment-code` | Super Admin | `{ agentId? }` new setup code: re-link the device, bring a deactivated one back, or hand it to another Admin |
-| GET | `/cash-in-hand` | Super Admin, Admin | cash each Admin holds per currency: `collected`, `handedOver`, `awaitingConfirmation`, `paidOut` (cash withdrawals they paid), `cashInHand`; Super Admin `?agentId=`; Admins get their own |
+| GET | `/cash-in-hand` | Super Admin, Admin | cash each Admin holds per currency: `collected`, `handedOver`, `awaitingConfirmation`, `collectionsReversed`, `cashInHand`; Super Admin `?agentId=`; Admins get their own |
 | POST | `/cash-handovers` | Super Admin, Admin | `{ idempotencyKey, currencyCode, amount, method: CASH \| BANK, bankAccountId?, reference?, handedOverAt, latitude?, longitude? }`. See below |
 | GET | `/cash-handovers` | Super Admin, Admin | newest first; `?status=&currency=&from=&to=`, Super Admin also `&agentId=`; Admins only ever get their own; paged |
 | GET | `/cash-handovers/:id` | Super Admin, Admin | one handover (404 for another Admin's) |
@@ -347,12 +347,12 @@ An Admin's cash in hand is worked out from the records every time, per
 currency:
 
     cash in hand = collections (not rejected) - handovers (not flagged)
-                   - withdrawals the Admin paid out in cash
-                   - their collections reversed + their cash payouts reversed
+                   - their collections reversed
 
-A reversal counts on the day it takes effect, not the day of the entry it
+Withdrawals are paid out of office cash, so they never change it. A
+reversal counts on the day it takes effect, not the day of the entry it
 cancels, so days already reviewed don't change afterwards. Rows show it as
-`collectionsReversed` and `payoutsReversed`.
+`collectionsReversed`.
 
 A collection waiting for approval counts: the Admin has the cash. A
 rejected one doesn't.
@@ -407,10 +407,10 @@ The payout shows `confirmedWithCode: false` and the reason
 
 Payouts are always cash; there are no bank transfers.
 
-- **An Admin's payout** comes out of their cash in hand. They must hold
-  enough, and must be on their registered device. Device and GPS are saved.
-- **The Super Admin's payout** is from the office and doesn't touch cash in
-  hand.
+Whoever pays out, an Admin or the Super Admin, pays from the office cash.
+It never touches an Admin's cash in hand (what they collected in the
+field), and needs no registered device; the device and GPS are saved when
+there are any.
 
 A paid withdrawal can't be undone here; corrections are reversals (below).
 
@@ -446,9 +446,9 @@ pointing at the entry it cancels.
   balance, less open withdrawal requests and other waiting reversals, can't
   cover it. While a request waits, its amount is held back from what the
   saver can withdraw (`available`).
-- **Effects when it takes effect:** the balance changes, the Admin's cash in
-  hand changes (a reversed collection lowers it, a reversed cash payout
-  raises it), and the saver is told by push and SMS with the new balance.
+- **Effects when it takes effect:** the balance changes, a reversed
+  collection lowers the Admin's cash in hand (a reversed payout is office
+  cash and doesn't change it), and the saver is told by push and SMS with the new balance.
   The Admin who asked is told the decision.
 - Collections and payouts show `reversal: { id, status, receiptNumber }`
   while one is waiting or done.

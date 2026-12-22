@@ -157,9 +157,7 @@ export class DayEndService {
       if (
         !t.collected.isZero() ||
         !t.handedOver.isZero() ||
-        !t.paidOut.isZero() ||
-        !t.collectionsReversed.isZero() ||
-        !t.payoutsReversed.isZero()
+        !t.collectionsReversed.isZero()
       ) {
         keys.add(`${t.agentId}|${t.currencyCode}`);
       }
@@ -198,9 +196,7 @@ export class DayEndService {
           {
             collected: today?.collected ?? Money.zero(),
             handedOver: today?.handedOver ?? Money.zero(),
-            paidOut: today?.paidOut ?? Money.zero(),
             collectionsReversed: today?.collectionsReversed ?? Money.zero(),
-            payoutsReversed: today?.payoutsReversed ?? Money.zero(),
             expected,
             declared,
             difference: declared ? declared.minus(expected) : null,

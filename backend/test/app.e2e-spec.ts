@@ -1084,7 +1084,6 @@ describe('LUAW API (e2e)', () => {
         expect(paid.body).toMatchObject({
           status: 'PAID',
           payout: {
-            fromCashInHand: true,
             confirmedWithCode: true,
             receiptNumber: expect.stringMatching(/^WD-\d{8}-/),
             balanceAfter: String(balance - amount),
@@ -1096,7 +1095,8 @@ describe('LUAW API (e2e)', () => {
           .expect(400);
 
         expect((await myAccount()).balance).toBe(String(balance - amount));
-        expect(await agentHeld()).toBe(heldBefore - amount);
+        // Paid from the office: the Admin's cash in hand doesn't change.
+        expect(await agentHeld()).toBe(heldBefore);
         const note = await prisma.notification.findFirst({
           where: { userId: saverId, type: 'withdrawal_paid' },
         });
@@ -1153,7 +1153,6 @@ describe('LUAW API (e2e)', () => {
           })
           .expect(200);
         expect(paid.body.payout).toMatchObject({
-          fromCashInHand: false,
           confirmedWithCode: false,
           codeSkippedReason: 'Saver lost their phone; checked their ID',
         });

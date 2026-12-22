@@ -164,9 +164,7 @@ describe('UsersService', () => {
           collected: D('300000'),
           handedOver: D('50000'),
           awaitingConfirmation: D('0'),
-          paidOut: D('0'),
           collectionsReversed: D('0'),
-          payoutsReversed: D('0'),
         },
       ]);
       await expect(
@@ -291,9 +289,7 @@ describe('UsersService', () => {
         collected: D('1250000'),
         handedOver: D('0'),
         awaitingConfirmation: D('0'),
-        paidOut: D('0'),
         collectionsReversed: D('0'),
-        payoutsReversed: D('0'),
       },
     ]);
     const user = await service.get('admin-1');
