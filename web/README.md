@@ -44,6 +44,11 @@ behind the same host, or put a proxy in front.
   sign out.
 - **Admin dashboard:** items waiting for approval with links; Super Admins see
   savings totals per currency, Admins see their own cash in hand.
+- **Withdrawals** (`/admin/withdrawals`): filter by status (waiting for
+  approval first), open one to approve it or reject it with a reason, and pay
+  it out at the counter: send the saver a code, hand over the cash, record the
+  payout with the code they read out. Only the Super Admin can pay without the
+  code, giving a reason. Whoever asked for the saver only sees Reject.
 - Every other menu item shows "Coming next" until its screen is built. The
   saver portal (`/my`) is a placeholder.
 

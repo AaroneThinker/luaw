@@ -27,3 +27,26 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', {
 export function longDate(when: Date = new Date()): string {
   return dateFormat.format(when);
 }
+
+const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** "22 Dec 2026, 14:05". */
+export function dateTime(when: string | Date): string {
+  return dateTimeFormat.format(new Date(when));
+}
+
+const timeFormat = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** "14:05". */
+export function clockTime(when: string | Date): string {
+  return timeFormat.format(new Date(when));
+}

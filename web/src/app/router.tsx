@@ -1,5 +1,7 @@
 import { createBrowserRouter, Outlet } from 'react-router';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
+import { WithdrawalPage } from '@/features/admin/withdrawals/WithdrawalPage';
+import { WithdrawalsPage } from '@/features/admin/withdrawals/WithdrawalsPage';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { SaverHomePage } from '@/features/saver/dashboard/SaverHomePage';
@@ -12,7 +14,11 @@ import { NotFound } from './NotFound';
 /** Screens built so far; the rest of the menu shows "coming next". */
 const BUILT: Record<string, React.ReactNode> = {
   '/admin': <DashboardPage />,
+  '/admin/withdrawals': <WithdrawalsPage />,
 };
+
+/** Admin pages that aren't menu items, such as one withdrawal. */
+const ADMIN_PAGES = [{ path: 'withdrawals/:id', element: <WithdrawalPage /> }];
 
 export const routes = [
   { path: '/login', element: <LoginPage /> },
@@ -39,17 +45,20 @@ export const routes = [
         <AdminLayout />
       </RequireUser>
     ),
-    children: ADMIN_NAV.map((item) => {
-      const page = BUILT[item.to] ?? <ComingSoon title={item.label} />;
-      const element = item.roles ? (
-        <RequireUser roles={item.roles}>{page}</RequireUser>
-      ) : (
-        page
-      );
-      return item.to === '/admin'
-        ? { index: true, element }
-        : { path: item.to.slice('/admin/'.length), element };
-    }),
+    children: [
+      ...ADMIN_NAV.map((item) => {
+        const page = BUILT[item.to] ?? <ComingSoon title={item.label} />;
+        const element = item.roles ? (
+          <RequireUser roles={item.roles}>{page}</RequireUser>
+        ) : (
+          page
+        );
+        return item.to === '/admin'
+          ? { index: true, element }
+          : { path: item.to.slice('/admin/'.length), element };
+      }),
+      ...ADMIN_PAGES,
+    ],
   },
   {
     path: '/my',

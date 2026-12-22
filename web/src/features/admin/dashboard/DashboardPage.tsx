@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { CardsSkeleton, ListSkeleton, LoadError } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import {
   Card,
@@ -9,9 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useMe } from '@/features/auth/auth';
-import { errorMessage } from '@/lib/api';
 import { longDate, timeAgo } from '@/lib/dates';
 import { formatNumber } from '@/lib/format';
 import {
@@ -218,34 +216,6 @@ function Row({ label, value }: { label: string; value: string }) {
     <div className="flex justify-between gap-4">
       <span className="text-muted-foreground">{label}</span>
       <span className="tabular-nums">{value}</span>
-    </div>
-  );
-}
-
-function LoadError({ error }: { error: unknown }) {
-  return (
-    <Alert variant="destructive">
-      <AlertDescription>{errorMessage(error)}</AlertDescription>
-    </Alert>
-  );
-}
-
-function ListSkeleton({ rows }: { rows: number }) {
-  return (
-    <div className="space-y-2">
-      {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} className="h-10 w-full" />
-      ))}
-    </div>
-  );
-}
-
-function CardsSkeleton() {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {Array.from({ length: 3 }, (_, i) => (
-        <Skeleton key={i} className="h-36 w-full" />
-      ))}
     </div>
   );
 }

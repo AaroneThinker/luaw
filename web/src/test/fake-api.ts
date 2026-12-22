@@ -17,6 +17,7 @@ export class FakeApi {
     method: string;
     url: string;
     body: unknown;
+    params?: Record<string, unknown>;
     auth?: string;
   }[] = [];
   private routes = new Map<string, Reply[]>();
@@ -41,6 +42,7 @@ export class FakeApi {
       url,
       body:
         typeof config.data === 'string' ? JSON.parse(config.data) : config.data,
+      params: config.params as Record<string, unknown> | undefined,
       auth: typeof auth === 'string' ? auth : undefined,
     });
     const list = this.routes.get(key);
