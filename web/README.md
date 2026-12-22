@@ -9,18 +9,50 @@ One React web app with two portals, chosen by the role of whoever logs in:
   notifications, and (later) withdrawal requests. Savers never pay in
   through the portal: all savings are cash collected by Admins.
 
-Not built yet; the folders below are the agreed layout.
+**Stack:** React 19 + TypeScript with Vite, Tailwind CSS v4, shadcn/ui,
+TanStack Query + Axios, React Hook Form + Zod, React Router, sonner for
+toasts; Vitest + Testing Library for tests, oxlint and Prettier. Recharts
+(dashboards) and Leaflet (collections map) will come with those screens.
 
-**Stack:** React + TypeScript with Vite, Tailwind CSS, shadcn/ui, TanStack
-Query + Axios, React Hook Form + Zod, React Router, Recharts for dashboards,
-Leaflet for the collections map.
+## Running it
+
+Start the API first (see `../backend`, it listens on port 3000), then:
+
+```
+npm install
+npm run dev        # http://localhost:5173, /api is proxied to localhost:3000
+npm test           # Vitest, once (npm run test:watch to keep watching)
+npm run lint       # oxlint
+npm run build      # type-check and build into dist/
+npm run format     # Prettier
+```
+
+The app calls the API at `/api/v1` on its own origin. In development Vite
+proxies that to the backend; in production serve the built `dist/` and the API
+behind the same host, or put a proxy in front.
+
+## What's built
+
+- **Sign-in** (`/login`) with username or email and password; a temporary
+  password sends you to **change password** first.
+- **Sessions:** the access token is kept in memory only, the refresh token in
+  `sessionStorage` (so closing the tab signs you out). A 401 renews the token
+  once and retries; calls that fail together share one renewal. If renewal is
+  refused you're sent back to sign-in.
+- **Admin layout:** a sidebar menu by role (Super Admin items hidden from
+  Admins), a drawer on small screens, and a user menu with change password and
+  sign out.
+- **Admin dashboard:** items waiting for approval with links; Super Admins see
+  savings totals per currency, Admins see their own cash in hand.
+- Every other menu item shows "Coming next" until its screen is built. The
+  saver portal (`/my`) is a placeholder.
 
 ## Routing by role
 
 ```
 /login                       everyone (username or email + password)
 /admin/*                     SUPER_ADMIN, ADMIN    → features/admin/*
-/admin/users, /admin/currencies, /admin/devices   SUPER_ADMIN only
+/admin/users, /admin/devices, /admin/currencies, /admin/audit-log   SUPER_ADMIN only
 /my/*                        SAVER                 → features/saver/*
 ```
 
@@ -39,9 +71,10 @@ hooks, Zod schemas) lives in its folder, so a change touches one place.
 src/
 ├── app/                  # router, role guards, providers, the two layouts
 ├── components/ui/        # shared shadcn/ui components
-├── lib/                  # API client (Axios + token refresh), format.ts, utils
+├── lib/                  # API client (Axios + token refresh), format.ts, dates.ts
+├── test/                 # test helpers: a fake API and renderApp()
 └── features/
-    ├── auth/             # login, forgot password (shared by both portals)
+    ├── auth/             # login, change password (shared by both portals)
     ├── saver/            # the saver portal (/my)
     │   ├── dashboard/        # balances per currency
     │   ├── transactions/     # history per account
@@ -54,9 +87,9 @@ src/
         ├── savers/           # register, list, profile, accounts
         ├── approvals/        # pending self-registrations
         ├── collections/      # field collections, map
-        ├── withdrawals/
-        ├── cash-reconciliation/  # cash in hand and daily summaries per Admin
-        ├── assignments/      # savers, areas and routes per Admin
+        ├── withdrawals/      # requests, approval, payout at the office
+        ├── reversals/        # reversal requests and approval
+        ├── cash-reconciliation/  # cash in hand and day end per Admin
         ├── devices/          # phones and POS terminals (Super Admin)
         ├── currencies/       # currencies and bank accounts (Super Admin)
         ├── reports/
@@ -70,10 +103,10 @@ Every number on screen separates thousands with commas. Use
 [`src/lib/format.ts`](src/lib/format.ts), never `toLocaleString()` or your own
 code:
 
-| Need | Use |
-| --- | --- |
-| Show an amount | `formatAmount(balance, currency)` → `UGX 350,000` (or the API's `balanceFormatted`) |
-| Show a count or other number | `formatNumber(2418)` → `2,418` |
+| Need                            | Use                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Show an amount                  | `formatAmount(balance, currency)` → `UGX 350,000` (or the API's `balanceFormatted`)              |
+| Show a count or other number    | `formatNumber(2418)` → `2,418`                                                                   |
 | Amount box (commas as you type) | `formatAmountInput(text, decimals)` on change, `parseAmountInput(text, decimals)` before sending |
 
 **What gets commas:** amounts, balances, totals, counts, limits and any other
@@ -82,19 +115,20 @@ quantity: `UGX 350,000`, `USD 1,234.50`, `2,418 savers`.
 customer numbers (`UGX-482910375`), receipt numbers, phone numbers, national
 IDs, PINs and OTP codes, years and dates, GPS coordinates.
 
-The tests are in `src/lib/format.test.ts` (Vitest).
+The tests are in `src/lib/format.test.ts`.
 
 ## API the saver portal uses
 
-All of these read only the signed-in saver's own data (see `docs/api.md`):
+All of these read only the signed-in saver's own data (see `docs/api.md`).
+The API side of each is built; the screens are not yet.
 
-| Screen | Endpoint | Status |
-| --- | --- | --- |
-| Login | `POST /auth/login`, `POST /auth/refresh` | built |
-| Dashboard | `GET /accounts/me` | built |
-| Transactions | `GET /accounts/me/:accountId/transactions` | built |
-| Notifications | `GET /notifications/me`, `POST /notifications/me/:id/read` | built |
-| Statements | `GET /statements/me/...` | next |
-| Withdrawal request (later; mobile app first) | `POST /withdrawals` | next |
+| Screen              | Endpoint                                                                         |
+| ------------------- | -------------------------------------------------------------------------------- |
+| Login               | `POST /auth/login`, `POST /auth/refresh`                                         |
+| Dashboard           | `GET /accounts/me`                                                               |
+| Transactions        | `GET /accounts/me/:accountId/transactions`                                       |
+| Notifications       | `GET /notifications/me`, `POST /notifications/me/:id/read`                       |
+| Statements          | `GET /reports/me/accounts/:accountId/statement` (`/pdf` to download)             |
+| Withdrawal requests | `POST /withdrawals/me`, `GET /withdrawals/me`, `POST /withdrawals/me/:id/cancel` |
 
 The API runs at `http://localhost:3000/api/v1` (see `../backend`).

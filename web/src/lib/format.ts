@@ -58,7 +58,10 @@ export function formatAmountInput(input: string, decimals: number): string {
   if (point >= 0) {
     fraction =
       decimals > 0
-        ? cleaned.slice(point + 1).replace(/\./g, '').slice(0, decimals)
+        ? cleaned
+            .slice(point + 1)
+            .replace(/\./g, '')
+            .slice(0, decimals)
         : undefined;
     cleaned = cleaned.slice(0, point);
   }
@@ -79,9 +82,7 @@ export function parseAmountInput(
 ): string | null {
   const plain = input.replace(/[,\s]/g, '');
   const pattern =
-    decimals > 0
-      ? new RegExp(`^\\d+(\\.\\d{1,${decimals}})?$`)
-      : /^\d+$/;
+    decimals > 0 ? new RegExp(`^\\d+(\\.\\d{1,${decimals}})?$`) : /^\d+$/;
   if (!pattern.test(plain)) return null;
   const [whole, fraction] = plain.split('.');
   const normalized = `${whole.replace(/^0+(?=\d)/, '')}${fraction ? `.${fraction}` : ''}`;
