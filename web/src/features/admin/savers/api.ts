@@ -252,3 +252,35 @@ export function useAuthImage(url: string | null) {
   });
   return { src: path ? (image.data ?? null) : null, isError: image.isError };
 }
+
+/** After approving or rejecting a sign-up: this saver, the lists, the count. */
+function useReviewed() {
+  const queryClient = useQueryClient();
+  return (saver: Saver) => {
+    queryClient.setQueryData([...KEY, 'one', saver.id], saver);
+    void queryClient.invalidateQueries({ queryKey: [...KEY, 'list'] });
+    void queryClient.invalidateQueries({
+      queryKey: ['reports', 'pending-approvals'],
+    });
+  };
+}
+
+/** Approves a sign-up from the app; the saver is told in the app. */
+export function useApproveSaver(saverId: string) {
+  const reviewed = useReviewed();
+  return useMutation({
+    mutationFn: async () =>
+      (await api.post<Saver>(`/savers/${saverId}/approve`)).data,
+    onSuccess: reviewed,
+  });
+}
+
+/** Rejects a sign-up: deactivated, never deleted. The reason is audited. */
+export function useRejectSaver(saverId: string) {
+  const reviewed = useReviewed();
+  return useMutation({
+    mutationFn: async (reason: string) =>
+      (await api.post<Saver>(`/savers/${saverId}/reject`, { reason })).data,
+    onSuccess: reviewed,
+  });
+}

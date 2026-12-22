@@ -51,6 +51,9 @@ behind the same host, or put a proxy in front.
   and available, open another currency account, ask to withdraw for a saver
   without the app, confirm their phone with a code, and add or replace their
   photo and national ID image (fetched with the token, not public links).
+- **Approvals** (`/admin/approvals`): savers who signed up in the app, each
+  opening on the saver's page with a review panel to approve the sign-up or
+  reject it with a reason (kept in the audit log; the saver isn't sent it).
 - **Withdrawals** (`/admin/withdrawals`): filter by status (waiting for
   approval first), open one to approve it or reject it with a reason, and pay
   it out at the counter: send the saver a code, hand over the cash, record the

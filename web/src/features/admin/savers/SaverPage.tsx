@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { Field } from '@/components/field';
+import { ReasonDialog } from '@/components/reason-dialog';
 import { ListSkeleton, LoadError } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -34,13 +35,15 @@ import {
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { errorMessage } from '@/lib/api';
-import { clockTime, dateTime } from '@/lib/dates';
+import { clockTime, dateTime, timeAgo } from '@/lib/dates';
 import { formatAmountInput, parseAmountInput } from '@/lib/format';
 import {
+  useApproveSaver,
   useAuthImage,
   useConfirmPhone,
   useCurrencies,
   useOpenAccount,
+  useRejectSaver,
   useRequestWithdrawal,
   useSaver,
   useSendPhoneCode,
@@ -96,24 +99,97 @@ function SaverDetails({ saver }: { saver: Saver }) {
         <SaverStatusBadge status={saver.status} />
       </div>
 
-      {saver.status === 'PENDING' && (
-        <Alert>
-          <AlertDescription>
-            This saver signed up in the app and is waiting for approval. They
-            can&apos;t sign in or save until approved.
-          </AlertDescription>
-        </Alert>
+      {saver.status === 'PENDING' ? (
+        <>
+          <ReviewCard saver={saver} />
+          <div className="grid gap-6 lg:grid-cols-2">
+            <PhoneCard saver={saver} />
+            <DetailsCard saver={saver} />
+          </div>
+          <PhotosCard saver={saver} />
+          <AccountsCard saver={saver} />
+        </>
+      ) : (
+        <>
+          <AccountsCard saver={saver} />
+          <div className="grid gap-6 lg:grid-cols-2">
+            <PhoneCard saver={saver} />
+            <DetailsCard saver={saver} />
+          </div>
+          <PhotosCard saver={saver} />
+        </>
       )}
-
-      <AccountsCard saver={saver} />
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <PhoneCard saver={saver} />
-        <DetailsCard saver={saver} />
-      </div>
-
-      <PhotosCard saver={saver} />
     </>
+  );
+}
+
+/**
+ * A sign-up from the app, waiting for staff. Approving lets the saver sign
+ * in; rejecting deactivates the sign-up (it is never deleted).
+ */
+function ReviewCard({ saver }: { saver: Saver }) {
+  const approve = useApproveSaver(saver.id);
+  const reject = useRejectSaver(saver.id);
+  const navigate = useNavigate();
+  const back = () => navigate('/admin/approvals');
+
+  return (
+    <Card className="border-amber-300 dark:border-amber-500/40">
+      <CardHeader>
+        <CardTitle>Review this sign-up</CardTitle>
+        <CardDescription>
+          {saver.fullName} signed up in the app {timeAgo(saver.createdAt)}.
+          Check that the photo and national ID below match the name and ID
+          number. They can&apos;t sign in or save until approved.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!saver.phoneVerified && (
+          <Alert>
+            <AlertDescription>
+              The phone number isn&apos;t confirmed yet. If the saver is here,
+              confirm it below with a code. Otherwise they can confirm it in the
+              app.
+            </AlertDescription>
+          </Alert>
+        )}
+        {approve.isError && (
+          <Alert variant="destructive">
+            <AlertDescription>{errorMessage(approve.error)}</AlertDescription>
+          </Alert>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={approve.isPending}
+            onClick={() =>
+              approve.mutate(undefined, {
+                onSuccess: () => {
+                  toast.success(
+                    `Approved. ${saver.fullName} can now sign in to the app.`,
+                  );
+                  back();
+                },
+              })
+            }
+          >
+            {approve.isPending ? 'Approving…' : 'Approve sign-up'}
+          </Button>
+          <ReasonDialog
+            trigger="Reject"
+            title="Reject this sign-up?"
+            description="The sign-up is deactivated, not deleted. Your reason is kept in the audit log; the saver isn't sent it."
+            confirmLabel="Reject sign-up"
+            pendingLabel="Rejecting…"
+            placeholder="For example: the ID photo doesn't match the name"
+            onConfirm={async (reason) => {
+              await reject.mutateAsync(reason);
+              toast.success('Sign-up rejected.');
+              back();
+            }}
+          />
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -128,7 +204,7 @@ function AccountsCard({ saver }: { saver: Saver }) {
             Available is the balance less withdrawals not yet paid out.
           </CardDescription>
         </div>
-        {saver.status !== 'DEACTIVATED' && <OpenAccountButton saver={saver} />}
+        {saver.status === 'ACTIVE' && <OpenAccountButton saver={saver} />}
       </CardHeader>
       <CardContent>
         {saver.accounts.length === 0 ? (

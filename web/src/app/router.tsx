@@ -1,4 +1,5 @@
 import { createBrowserRouter, Outlet } from 'react-router';
+import { ApprovalsPage } from '@/features/admin/approvals/ApprovalsPage';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
 import { RegisterSaverPage } from '@/features/admin/savers/RegisterSaverPage';
 import { SaverPage } from '@/features/admin/savers/SaverPage';
@@ -18,6 +19,7 @@ import { NotFound } from './NotFound';
 const BUILT: Record<string, React.ReactNode> = {
   '/admin': <DashboardPage />,
   '/admin/savers': <SaversPage />,
+  '/admin/approvals': <ApprovalsPage />,
   '/admin/withdrawals': <WithdrawalsPage />,
 };
 

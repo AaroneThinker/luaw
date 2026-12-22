@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
+import { ReasonDialog } from '@/components/reason-dialog';
 import { ListSkeleton, LoadError } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -12,15 +13,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -236,93 +228,22 @@ function ApproveCard({ w }: { w: Withdrawal }) {
   );
 }
 
-const REASON_MIN = 3;
-const REASON_MAX = 255;
-
 function RejectButton({ w }: { w: Withdrawal }) {
   const reject = useReject(w.id);
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState('');
-  const [tried, setTried] = useState(false);
-  const trimmed = reason.trim();
-  const invalid =
-    trimmed.length < REASON_MIN
-      ? 'Say why, so the saver knows (at least 3 characters).'
-      : trimmed.length > REASON_MAX
-        ? `Keep it under ${REASON_MAX} characters.`
-        : null;
-
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
-          setReason('');
-          setTried(false);
-          reject.reset();
-        }
+    <ReasonDialog
+      trigger="Reject"
+      title="Reject this withdrawal?"
+      description={`${w.currency} ${w.amountFormatted} for ${w.saver.fullName}. The saver sees your reason in the app.`}
+      confirmLabel="Reject withdrawal"
+      pendingLabel="Rejecting…"
+      placeholder="For example: please come to the office with your ID"
+      tooShort="Say why, so the saver knows (at least 3 characters)."
+      onConfirm={async (reason) => {
+        await reject.mutateAsync(reason);
+        toast.success('Rejected. The saver can see why in the app.');
       }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="destructive">Reject</Button>
-      </DialogTrigger>
-      <DialogContent>
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setTried(true);
-            if (invalid) return;
-            reject.mutate(trimmed, {
-              onSuccess: () => {
-                setOpen(false);
-                toast.success('Rejected. The saver can see why in the app.');
-              },
-            });
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Reject this withdrawal?</DialogTitle>
-            <DialogDescription>
-              {w.currency} {w.amountFormatted} for {w.saver.fullName}. The saver
-              sees your reason in the app.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="reject-reason">Reason</Label>
-            <Textarea
-              id="reject-reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              maxLength={REASON_MAX}
-              aria-invalid={tried && !!invalid}
-              aria-describedby={tried && invalid ? 'reject-error' : undefined}
-              placeholder="For example: please come to the office with your ID"
-            />
-            {tried && invalid && (
-              <p id="reject-error" className="text-sm text-destructive">
-                {invalid}
-              </p>
-            )}
-          </div>
-          {reject.isError && (
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage(reject.error)}</AlertDescription>
-            </Alert>
-          )}
-          <DialogFooter>
-            <Button
-              type="submit"
-              variant="destructive"
-              disabled={reject.isPending}
-            >
-              {reject.isPending ? 'Rejecting…' : 'Reject withdrawal'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    />
   );
 }
 
