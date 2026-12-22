@@ -307,6 +307,10 @@ describe('one withdrawal', () => {
     expect(await screen.findByText('WD-20261222-0001')).toBeInTheDocument();
     expect(screen.getByText('UGX 350,000')).toBeInTheDocument();
     expect(screen.getByText('Given by the saver')).toBeInTheDocument();
+    // Whoever paid it out can ask to reverse it.
+    expect(
+      screen.getByRole('button', { name: 'Reverse this payout' }),
+    ).toBeInTheDocument();
     expect(
       fake.calls.filter((c) => c.url === '/withdrawals/w-1/pay').at(-1)!.body,
     ).toEqual({ code: '482913' });

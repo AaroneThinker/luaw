@@ -65,6 +65,11 @@ behind the same host, or put a proxy in front.
   it out at the counter: send the saver a code, hand over the cash, record the
   payout with the code they read out. Only the Super Admin can pay without the
   code, giving a reason. Whoever asked for the saver only sees Reject.
+- **Reversals** (`/admin/reversals`): waiting ones first. "Reverse a
+  receipt" takes an `RC-` or `WD-` number and what went wrong; collection
+  receipts and paid-out withdrawals also have a Reverse button with the number
+  filled in. An Admin's request waits for the Super Admin, who approves or
+  rejects it on the reversal's page; the Super Admin's own applies at once.
 - Every other menu item shows "Coming next" until its screen is built. The
   saver portal (`/my`) is a placeholder.
 

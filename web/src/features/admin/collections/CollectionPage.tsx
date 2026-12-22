@@ -22,6 +22,7 @@ import {
   useRejectCollection,
   type Collection,
 } from './api';
+import { ReverseDialog } from '@/features/admin/reversals/ReverseDialog';
 import { CollectionStatusBadge } from './CollectionStatusBadge';
 
 export function CollectionPage() {
@@ -127,23 +128,38 @@ function Receipt({ c }: { c: Collection }) {
           {c.reversal && (
             <Alert>
               <AlertDescription>
-                {c.reversal.status === 'PENDING'
-                  ? `A reversal (${c.reversal.receiptNumber}) is waiting for the Super Admin.`
-                  : `Reversed: ${c.reversal.receiptNumber}. This collection no longer counts.`}
+                <span>
+                  {c.reversal.status === 'PENDING'
+                    ? 'A reversal is waiting for the Super Admin: '
+                    : 'Reversed, so this collection no longer counts: '}
+                </span>
+                <Link
+                  to={`/admin/reversals/${c.reversal.id}`}
+                  className="underline"
+                >
+                  {c.reversal.receiptNumber}
+                </Link>
               </AlertDescription>
             </Alert>
           )}
         </CardContent>
       </Card>
 
-      <Button
-        variant="outline"
-        className="print:hidden"
-        onClick={() => window.print()}
-      >
-        <Printer aria-hidden />
-        Print receipt
-      </Button>
+      <div className="flex flex-wrap gap-2 print:hidden">
+        <Button variant="outline" onClick={() => window.print()}>
+          <Printer aria-hidden />
+          Print receipt
+        </Button>
+        {c.status === 'APPROVED' &&
+          !c.reversal &&
+          c.receiptNumber &&
+          (me.role === 'SUPER_ADMIN' || c.agent.id === me.id) && (
+            <ReverseDialog
+              receiptNumber={c.receiptNumber}
+              trigger="Reverse this collection"
+            />
+          )}
+      </div>
     </>
   );
 }

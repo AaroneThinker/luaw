@@ -27,6 +27,7 @@ import {
   useWithdrawal,
   type Withdrawal,
 } from './api';
+import { ReverseDialog } from '@/features/admin/reversals/ReverseDialog';
 import { StatusBadge } from './StatusBadge';
 
 export function WithdrawalPage() {
@@ -147,6 +148,7 @@ function PayoutDetails({
   w: Withdrawal;
   payout: NonNullable<Withdrawal['payout']>;
 }) {
+  const me = useMe().data!;
   return (
     <Card>
       <CardHeader>
@@ -180,12 +182,28 @@ function PayoutDetails({
         {payout.reversal && (
           <Alert>
             <AlertDescription>
-              {payout.reversal.status === 'PENDING'
-                ? `A reversal (${payout.reversal.receiptNumber}) is waiting for the Super Admin.`
-                : `Reversed: ${payout.reversal.receiptNumber}.`}
+              <span>
+                {payout.reversal.status === 'PENDING'
+                  ? 'A reversal is waiting for the Super Admin: '
+                  : 'Reversed: '}
+              </span>
+              <Link
+                to={`/admin/reversals/${payout.reversal.id}`}
+                className="underline"
+              >
+                {payout.reversal.receiptNumber}
+              </Link>
             </AlertDescription>
           </Alert>
         )}
+        {!payout.reversal &&
+          payout.receiptNumber &&
+          (me.role === 'SUPER_ADMIN' || payout.paidOutBy?.id === me.id) && (
+            <ReverseDialog
+              receiptNumber={payout.receiptNumber}
+              trigger="Reverse this payout"
+            />
+          )}
       </CardContent>
     </Card>
   );

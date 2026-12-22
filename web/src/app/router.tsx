@@ -7,6 +7,8 @@ import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
 import { RegisterSaverPage } from '@/features/admin/savers/RegisterSaverPage';
 import { SaverPage } from '@/features/admin/savers/SaverPage';
 import { SaversPage } from '@/features/admin/savers/SaversPage';
+import { ReversalPage } from '@/features/admin/reversals/ReversalPage';
+import { ReversalsPage } from '@/features/admin/reversals/ReversalsPage';
 import { WithdrawalPage } from '@/features/admin/withdrawals/WithdrawalPage';
 import { WithdrawalsPage } from '@/features/admin/withdrawals/WithdrawalsPage';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
@@ -25,6 +27,7 @@ const BUILT: Record<string, React.ReactNode> = {
   '/admin/approvals': <ApprovalsPage />,
   '/admin/collections': <CollectionsPage />,
   '/admin/withdrawals': <WithdrawalsPage />,
+  '/admin/reversals': <ReversalsPage />,
 };
 
 /** Admin pages that aren't menu items, such as one withdrawal. */
@@ -34,6 +37,7 @@ const ADMIN_PAGES = [
   { path: 'savers/new', element: <RegisterSaverPage /> },
   { path: 'savers/:id', element: <SaverPage /> },
   { path: 'withdrawals/:id', element: <WithdrawalPage /> },
+  { path: 'reversals/:id', element: <ReversalPage /> },
 ];
 
 export const routes = [
