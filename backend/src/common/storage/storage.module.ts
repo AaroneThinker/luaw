@@ -1,0 +1,11 @@
+import { Global, Module } from '@nestjs/common';
+import { FileStorage } from './file-storage.js';
+import { LocalDiskStorage } from './local-disk.storage.js';
+
+/** File storage for uploads: inject FileStorage. */
+@Global()
+@Module({
+  providers: [{ provide: FileStorage, useClass: LocalDiskStorage }],
+  exports: [FileStorage],
+})
+export class StorageModule {}

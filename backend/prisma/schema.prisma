@@ -1,0 +1,708 @@
+// LUAW savings management system - database schema (MySQL 8, InnoDB, utf8mb4).
+//
+// Rules this schema enforces:
+// - Every money column is DECIMAL(18,2). Never FLOAT.
+// - Balances are never stored. A balance is the sum of APPROVED ledger
+//   entries (LedgerEntry) for an account. Corrections are new REVERSAL
+//   entries; ledger rows are never deleted.
+// - Ids are UUIDs so the mobile app can create records offline and sync
+//   them later without clashes.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ---------- Enums ----------
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  SAVER
+}
+
+enum UserStatus {
+  PENDING // self-registered, awaiting approval
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+// How cash moves after it is collected (handovers, withdrawal payouts).
+// Savings themselves always come in as cash collected by an Admin.
+enum PaymentMethod {
+  CASH
+  BANK
+}
+
+enum AccountStatus {
+  ACTIVE
+  FROZEN
+  CLOSED
+}
+
+enum EntryType {
+  COLLECTION // cash collected in the field
+  WITHDRAWAL
+  REVERSAL
+}
+
+enum EntryDirection {
+  CREDIT
+  DEBIT
+}
+
+enum EntryStatus {
+  PENDING // e.g. collection above the agent's limit, waiting for Super Admin
+  APPROVED // counts towards the balance
+  REJECTED
+}
+
+enum WithdrawalStatus {
+  PENDING // the saver asked; the amount is held back from what they can request
+  APPROVED // an Admin or the Super Admin agreed; waiting to be paid out
+  PAID // paid out: the WITHDRAWAL debit is in the ledger
+  REJECTED
+  CANCELLED // the saver withdrew the request before it was paid
+}
+
+enum HandoverStatus {
+  SUBMITTED
+  CONFIRMED
+  FLAGGED
+}
+
+enum ReconciliationStatus {
+  OPEN
+  SUBMITTED
+  RECONCILED
+  FLAGGED
+}
+
+enum DeviceType {
+  PHONE
+  POS_TERMINAL
+}
+
+enum DeviceStatus {
+  ACTIVE
+  DEACTIVATED
+}
+
+enum SyncStatus {
+  ACCEPTED
+  DUPLICATE
+  REJECTED
+}
+
+enum OtpPurpose {
+  PHONE_VERIFICATION
+  PASSWORD_RESET
+  WITHDRAWAL_PAYOUT // the saver gives it to staff when collecting the cash
+}
+
+enum OtpChannel {
+  SMS
+  EMAIL
+}
+
+enum Platform {
+  ANDROID
+  IOS
+  WEB
+}
+
+enum DeliveryChannel {
+  PUSH
+  SMS
+}
+
+enum DeliveryStatus {
+  PENDING // waiting to be sent, or to be tried again at nextAttemptAt
+  SENT
+  FAILED // gave up: a permanent error, or too many tries
+  SKIPPED // nothing to send to (no app installed) or the channel isn't set up
+}
+
+enum AnnouncementAudience {
+  SAVERS
+  STAFF
+  EVERYONE
+}
+
+// ---------- People & access ----------
+
+model User {
+  id                  String     @id @default(uuid()) @db.Char(36)
+  role                Role
+  status              UserStatus @default(ACTIVE)
+  fullName            String     @db.VarChar(150)
+  username            String     @unique @db.VarChar(50)
+  email               String?    @unique @db.VarChar(191)
+  phone               String     @unique @db.VarChar(20)
+  phoneVerifiedAt     DateTime?
+  passwordHash        String     @db.VarChar(255)
+  // Set when the Super Admin gives a temporary password: everything but
+  // changing it is refused until the user picks their own.
+  mustChangePassword  Boolean    @default(false)
+  passwordChangedAt   DateTime?
+  statusReason        String?    @db.VarChar(255) // why the account was suspended or deactivated
+  // Staff log in on their linked device with a 6-digit PIN (required for
+  // Admins). Wrong PINs count up; at the limit only a password login works.
+  pinHash             String?    @db.VarChar(255)
+  pinSetAt            DateTime?
+  pinFailedAttempts   Int        @default(0)
+  failedLoginAttempts Int        @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdById         String?    @db.Char(36)
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  createdBy           User?                  @relation("UserCreatedBy", fields: [createdById], references: [id])
+  created             User[]                 @relation("UserCreatedBy")
+  saverProfile        SaverProfile?          @relation("SaverUser")
+  accounts            Account[]
+  refreshTokens       RefreshToken[]
+  otpCodes            OtpCode[]
+  devices             Device[]               @relation("DeviceAgent")
+  deviceTokens        DeviceToken[]
+  notifications       Notification[]
+  deliveries          NotificationDelivery[]
+  announcements       Announcement[]
+  auditLogs           AuditLog[]
+  collectionsMade     Collection[]           @relation("CollectionAgent")
+  collectionsAsSaver  Collection[]           @relation("CollectionSaver")
+  withdrawalRequests  WithdrawalRequest[]    @relation("WithdrawalSaver")
+  withdrawalsReviewed WithdrawalRequest[]    @relation("WithdrawalReviewer")
+  withdrawalsAskedFor WithdrawalRequest[]    @relation("WithdrawalRequester")
+  withdrawalsPaidOut  WithdrawalRequest[]    @relation("WithdrawalPayer")
+  cashHandovers       CashHandover[]         @relation("HandoverAgent")
+  dailySummaries      AgentDailySummary[]    @relation("SummaryAgent")
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model SaverProfile {
+  id                    String    @id @default(uuid()) @db.Char(36)
+  userId                String    @unique @db.Char(36)
+  customerNumber        String    @unique @db.VarChar(20)
+  nationalId            String?   @unique @db.VarChar(30)
+  // Where the uploaded photo and national ID image are kept in file storage
+  // (e.g. savers/<id>/photo-<uuid>.jpg). The API serves them to staff.
+  photoKey              String?   @db.VarChar(500)
+  nationalIdPhotoKey    String?   @db.VarChar(500)
+  nextOfKinName         String?   @db.VarChar(150)
+  nextOfKinPhone        String?   @db.VarChar(20)
+  nextOfKinRelationship String?   @db.VarChar(50)
+  preferredCurrencyCode String?   @db.Char(3)
+  area                  String?   @db.VarChar(100)
+  qrCode                String?   @unique @db.VarChar(100)
+  nfcCardUid            String?   @unique @db.VarChar(64)
+  registeredById        String?   @db.Char(36)
+  approvedById          String?   @db.Char(36)
+  approvedAt            DateTime?
+  latitude              Decimal?  @db.Decimal(9, 6)
+  longitude             Decimal?  @db.Decimal(9, 6)
+  // Set when an Admin registers the saver in the field. The key is made on
+  // the device, so a registration synced twice after working offline is saved once.
+  idempotencyKey        String?   @unique @db.Char(36)
+  deviceId              String?   @db.Char(36)
+  registeredAt          DateTime? // time on the device when the saver was registered
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user              User      @relation("SaverUser", fields: [userId], references: [id])
+  preferredCurrency Currency? @relation(fields: [preferredCurrencyCode], references: [code])
+  device            Device?   @relation(fields: [deviceId], references: [id])
+
+  @@map("saver_profiles")
+}
+
+// One-time codes for phone verification, forgot-password and withdrawal
+// payouts. Only a hash of the code is stored.
+model OtpCode {
+  id          String     @id @default(uuid()) @db.Char(36)
+  userId      String?    @db.Char(36)
+  purpose     OtpPurpose
+  channel     OtpChannel
+  destination String     @db.VarChar(191) // phone number or email the code was sent to
+  subjectId   String?    @db.Char(36) // what the code is for, e.g. the withdrawal request; works for nothing else
+  codeHash    String     @db.Char(64) // SHA-256 of the code
+  attempts    Int        @default(0) // wrong guesses; the code stops working after the limit
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime   @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([destination, purpose, createdAt])
+  @@index([userId])
+  @@map("otp_codes")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @db.Char(36)
+  familyId  String    @db.Char(36) // all tokens from one login; reuse revokes the family
+  tokenHash String    @unique @db.Char(64) // SHA-256 of the token, never the token itself
+  deviceId  String?   @db.Char(36)
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ---------- Money ----------
+
+model Currency {
+  code          String   @id @db.Char(3) // ISO 4217, e.g. UGX
+  name          String   @db.VarChar(50)
+  symbol        String   @db.VarChar(10)
+  decimalPlaces Int      @default(2) @db.TinyInt // UGX uses 0
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  accounts         Account[]
+  bankAccounts     BankAccount[]
+  saverProfiles    SaverProfile[]
+  collectionLimits CollectionLimit[]
+  collections      Collection[]
+  withdrawals      WithdrawalRequest[]
+
+  @@map("currencies")
+}
+
+// The administrator's bank accounts, one or more per currency, where Admins
+// bank the cash they collect. Managed by the Super Admin.
+model BankAccount {
+  id            String   @id @default(uuid()) @db.Char(36)
+  currencyCode  String   @db.Char(3)
+  bankName      String   @db.VarChar(100) // e.g. Stanbic Bank
+  branch        String?  @db.VarChar(100)
+  accountName   String   @db.VarChar(150)
+  accountNumber String   @db.VarChar(50)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  currency      Currency       @relation(fields: [currencyCode], references: [code])
+  cashHandovers CashHandover[]
+
+  @@unique([bankName, accountNumber])
+  @@map("bank_accounts")
+}
+
+// One savings wallet per user per currency. No balance column on purpose.
+model Account {
+  id            String        @id @default(uuid()) @db.Char(36)
+  accountNumber String        @unique @db.VarChar(20)
+  ownerId       String        @db.Char(36)
+  currencyCode  String        @db.Char(3)
+  status        AccountStatus @default(ACTIVE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  owner              User                @relation(fields: [ownerId], references: [id])
+  currency           Currency            @relation(fields: [currencyCode], references: [code])
+  entries            LedgerEntry[]
+  collections        Collection[]
+  withdrawalRequests WithdrawalRequest[]
+  statementSends     StatementSend[]
+
+  @@unique([ownerId, currencyCode])
+  @@map("accounts")
+}
+
+// The ledger. Balance(account) = SUM(CREDIT) - SUM(DEBIT) over APPROVED rows.
+model LedgerEntry {
+  id            String         @id @default(uuid()) @db.Char(36)
+  accountId     String         @db.Char(36)
+  type          EntryType
+  direction     EntryDirection
+  amount        Decimal        @db.Decimal(18, 2) // always positive; direction gives the sign
+  status        EntryStatus    @default(APPROVED)
+  receiptNumber String         @unique @db.VarChar(30)
+  description   String?        @db.VarChar(255)
+  // On a REVERSAL: the entry it cancels. A rejected request can be asked
+  // again, so this isn't unique; the app allows one PENDING or APPROVED
+  // reversal per entry.
+  reversesId    String?        @db.Char(36)
+  // Who posted the entry. For a REVERSAL this is whoever asked for it: an
+  // Admin's request stays PENDING until the Super Admin reviews it.
+  createdById   String         @db.Char(36)
+  reason        String?        @db.VarChar(255) // why a reversal (or a rejection) was made
+  reviewedById  String?        @db.Char(36) // who approved or rejected a PENDING entry
+  reviewNote    String?        @db.VarChar(255) // why the Super Admin rejected a reversal request
+  reviewedAt    DateTime?
+  occurredAt    DateTime       @default(now())
+  createdAt     DateTime       @default(now())
+
+  account   Account       @relation(fields: [accountId], references: [id])
+  reverses  LedgerEntry?  @relation("Reversal", fields: [reversesId], references: [id])
+  reversals LedgerEntry[] @relation("Reversal")
+
+  collection        Collection?
+  withdrawalRequest WithdrawalRequest?
+
+  @@index([accountId, status, occurredAt])
+  @@index([reversesId])
+  @@index([type, status, occurredAt])
+  @@map("ledger_entries")
+}
+
+// ---------- Field collection ----------
+
+// Cash picked up from a saver by an Admin. Cash only in the MVP; card
+// payments on POS terminals are Phase 2.
+model Collection {
+  id             String   @id @default(uuid()) @db.Char(36)
+  idempotencyKey String   @unique @db.Char(36) // generated on the device; makes offline sync safe to retry
+  saverId        String   @db.Char(36)
+  agentId        String   @db.Char(36)
+  accountId      String   @db.Char(36)
+  // The account's currency, copied so cash in hand can be totalled per Admin
+  // and currency without joining accounts. An account's currency never changes.
+  currencyCode   String   @db.Char(3)
+  amount         Decimal  @db.Decimal(18, 2)
+  // The balance printed on the receipt when it was issued, so a reprint
+  // matches the original. A snapshot only: balances always come from the ledger.
+  balanceAfter   Decimal  @db.Decimal(18, 2)
+  ledgerEntryId  String?  @unique @db.Char(36)
+  deviceId       String?  @db.Char(36)
+  latitude       Decimal? @db.Decimal(9, 6)
+  longitude      Decimal? @db.Decimal(9, 6)
+  collectedAt    DateTime // time on the device when the cash was taken
+  syncedAt       DateTime @default(now())
+
+  saver       User         @relation("CollectionSaver", fields: [saverId], references: [id])
+  agent       User         @relation("CollectionAgent", fields: [agentId], references: [id])
+  account     Account      @relation(fields: [accountId], references: [id])
+  currency    Currency     @relation(fields: [currencyCode], references: [code])
+  ledgerEntry LedgerEntry? @relation(fields: [ledgerEntryId], references: [id])
+  device      Device?      @relation(fields: [deviceId], references: [id])
+
+  @@index([agentId, collectedAt])
+  @@index([agentId, currencyCode, collectedAt])
+  @@index([saverId, collectedAt])
+  @@map("collections")
+}
+
+model CollectionLimit {
+  id           String   @id @default(uuid()) @db.Char(36)
+  currencyCode String   @db.Char(3)
+  agentId      String?  @db.Char(36) // null = default for every agent
+  perTxnMax    Decimal  @db.Decimal(18, 2)
+  perDayMax    Decimal  @db.Decimal(18, 2)
+  updatedAt    DateTime @updatedAt
+
+  currency Currency @relation(fields: [currencyCode], references: [code])
+
+  @@unique([currencyCode, agentId])
+  @@map("collection_limits")
+}
+
+// Cash an Admin hands over at the office or banks into one of the
+// administrator's bank accounts. Lowers the Admin's cash in hand.
+model CashHandover {
+  id             String         @id @default(uuid()) @db.Char(36)
+  idempotencyKey String         @unique @db.Char(36) // generated on the device, like Collection
+  agentId        String         @db.Char(36)
+  currencyCode   String         @db.Char(3)
+  amount         Decimal        @db.Decimal(18, 2)
+  method         PaymentMethod // CASH to the office, or BANK deposit
+  bankAccountId  String?        @db.Char(36) // required when method is BANK
+  reference      String?        @db.VarChar(100) // deposit slip number
+  slipPhotoUrl   String?        @db.VarChar(500)
+  deviceId       String?        @db.Char(36)
+  latitude       Decimal?       @db.Decimal(9, 6)
+  longitude      Decimal?       @db.Decimal(9, 6)
+  status         HandoverStatus @default(SUBMITTED)
+  reviewedById   String?        @db.Char(36)
+  reviewedAt     DateTime?
+  note           String?        @db.VarChar(255)
+  handedOverAt   DateTime
+  createdAt      DateTime       @default(now())
+
+  agent       User         @relation("HandoverAgent", fields: [agentId], references: [id])
+  bankAccount BankAccount? @relation(fields: [bankAccountId], references: [id])
+  device      Device?      @relation(fields: [deviceId], references: [id])
+
+  @@index([agentId, handedOverAt])
+  @@map("cash_handovers")
+}
+
+model AgentDailySummary {
+  id             String               @id @default(uuid()) @db.Char(36)
+  agentId        String               @db.Char(36)
+  businessDate   DateTime             @db.Date
+  currencyCode   String               @db.Char(3)
+  expectedAmount Decimal              @db.Decimal(18, 2) // cash in hand the records say the Admin had at the end of the day
+  declaredAmount Decimal?             @db.Decimal(18, 2) // what the Admin counted and declared
+  difference     Decimal?             @db.Decimal(18, 2) // declared - expected: negative is a shortage
+  status         ReconciliationStatus @default(OPEN)
+  agentNote      String?              @db.VarChar(255) // the Admin's explanation, e.g. of a shortage
+  submittedAt    DateTime?
+  reviewedById   String?              @db.Char(36)
+  reviewedAt     DateTime?
+  note           String?              @db.VarChar(255) // the Super Admin's review note
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  agent User @relation("SummaryAgent", fields: [agentId], references: [id])
+
+  @@unique([agentId, businessDate, currencyCode])
+  @@map("agent_daily_summaries")
+}
+
+// ---------- Withdrawals ----------
+
+// A saver asks to withdraw from one of their accounts; an Admin or the Super
+// Admin approves it and records the payout, which posts the WITHDRAWAL debit.
+// PENDING and APPROVED requests are held back from what the saver can still
+// request. Cash an Admin pays out comes out of their cash in hand.
+model WithdrawalRequest {
+  id                   String           @id @default(uuid()) @db.Char(36)
+  saverId              String           @db.Char(36)
+  accountId            String           @db.Char(36)
+  currencyCode         String           @db.Char(3) // the account's, kept for cash-in-hand totals
+  amount               Decimal          @db.Decimal(18, 2)
+  saverNote            String?          @db.VarChar(255) // e.g. school fees
+  // Staff who asked on the saver's behalf (a saver without the app); null
+  // when the saver asked themselves. They can't approve or pay it out.
+  requestedById        String?          @db.Char(36)
+  status               WithdrawalStatus @default(PENDING)
+  reviewedById         String?          @db.Char(36) // who approved or rejected it
+  reviewedAt           DateTime?
+  rejectionReason      String?          @db.VarChar(255)
+  cancelledAt          DateTime?
+  // Payout, set when PAID: always cash, handed to the saver at the office
+  // (from the web app; never from a phone or POS terminal).
+  paidOutById          String?          @db.Char(36)
+  paidOutAt            DateTime?
+  // The code the saver gave from their phone; or, when the Super Admin paid
+  // without one, the reason.
+  payoutOtpId          String?          @db.Char(36)
+  payoutCodeSkipReason String?          @db.VarChar(255)
+  balanceAfter         Decimal?         @db.Decimal(18, 2) // printed on the payout receipt
+  ledgerEntryId        String?          @unique @db.Char(36)
+  createdAt            DateTime         @default(now())
+
+  saver       User         @relation("WithdrawalSaver", fields: [saverId], references: [id])
+  requestedBy User?        @relation("WithdrawalRequester", fields: [requestedById], references: [id])
+  account     Account      @relation(fields: [accountId], references: [id])
+  currency    Currency     @relation(fields: [currencyCode], references: [code])
+  reviewedBy  User?        @relation("WithdrawalReviewer", fields: [reviewedById], references: [id])
+  paidOutBy   User?        @relation("WithdrawalPayer", fields: [paidOutById], references: [id])
+  ledgerEntry LedgerEntry? @relation(fields: [ledgerEntryId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([saverId, createdAt])
+  @@index([accountId, status])
+  @@index([paidOutById, currencyCode, paidOutAt])
+  @@map("withdrawal_requests")
+}
+
+// ---------- Devices, sync, notifications ----------
+
+// Phones and smart POS terminals registered to Admins.
+//
+// Linking a device: the Super Admin registers it and gets a one-time setup
+// code; the Admin logs in on the device once with that code, and the server
+// gives the device a secret it keeps in secure storage. Later logins from the
+// device send its id and secret. Only hashes of the code and secret are stored.
+model Device {
+  id                  String       @id @default(uuid()) @db.Char(36)
+  agentId             String       @db.Char(36)
+  type                DeviceType
+  serialNumber        String       @unique @db.VarChar(100)
+  vendor              String?      @db.VarChar(50) // e.g. Sunmi, PAX
+  model               String?      @db.VarChar(50)
+  label               String?      @db.VarChar(100) // e.g. "Kawempe terminal 3"
+  status              DeviceStatus @default(ACTIVE)
+  registeredById      String       @db.Char(36)
+  enrollmentCodeHash  String?      @unique @db.Char(64) // SHA-256 of the one-time setup code
+  enrollmentExpiresAt DateTime?
+  secretHash          String?      @db.Char(64) // SHA-256 of the device secret
+  enrolledAt          DateTime?
+  lastSeenAt          DateTime?
+  deactivatedAt       DateTime?
+  deactivatedById     String?      @db.Char(36)
+  deactivationReason  String?      @db.VarChar(255)
+  // Fingerprint / Face ID login: the public half of a key pair kept in the
+  // device's secure hardware behind the biometric check (EC P-256, SPKI,
+  // base64). The device signs a one-time challenge to log in.
+  biometricPublicKey  String?      @db.VarChar(255)
+  biometricKeyAddedAt DateTime?
+  challengeHash       String?      @db.Char(64) // SHA-256 of the live login challenge
+  challengeExpiresAt  DateTime?
+  createdAt           DateTime     @default(now())
+
+  agent              User           @relation("DeviceAgent", fields: [agentId], references: [id])
+  collections        Collection[]
+  cashHandovers      CashHandover[]
+  saverRegistrations SaverProfile[]
+  syncLogs           SyncLog[]
+
+  @@map("devices")
+}
+
+model SyncLog {
+  id             String     @id @default(uuid()) @db.Char(36)
+  deviceId       String     @db.Char(36)
+  agentId        String     @db.Char(36)
+  idempotencyKey String     @db.Char(36)
+  entityType     String     @db.VarChar(50) // collection, saver_registration, ...
+  status         SyncStatus
+  error          String?    @db.VarChar(500)
+  receivedAt     DateTime   @default(now())
+
+  device Device @relation(fields: [deviceId], references: [id])
+
+  @@index([idempotencyKey])
+  @@index([deviceId, receivedAt])
+  @@map("sync_logs")
+}
+
+model DeviceToken {
+  id         String   @id @default(uuid()) @db.Char(36)
+  userId     String   @db.Char(36)
+  token      String   @unique @db.VarChar(255) // FCM registration token
+  platform   Platform
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("device_tokens")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @db.Char(36)
+  type      String    @db.VarChar(50) // collection_recorded, withdrawal_paid, ...
+  title     String    @db.VarChar(150)
+  body      String    @db.VarChar(500)
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+// The outbox for push and SMS. A row is saved in the same transaction as the
+// change it reports, so nothing is sent for a change that rolled back and
+// nothing is lost if the server stops. A scheduled job sends PENDING rows
+// and tries failed ones again later.
+model NotificationDelivery {
+  id                String          @id @default(uuid()) @db.Char(36)
+  notificationId    String?         @db.Char(36) // the inbox item it delivers; empty for a bare SMS such as an OTP
+  userId            String?         @db.Char(36)
+  channel           DeliveryChannel
+  // SMS: the phone number, fixed when queued. Push: empty; the user's app
+  // tokens are looked up when it is sent.
+  destination       String?         @db.VarChar(191)
+  title             String?         @db.VarChar(150)
+  body              String          @db.VarChar(500)
+  data              Json?
+  status            DeliveryStatus  @default(PENDING)
+  attempts          Int             @default(0)
+  nextAttemptAt     DateTime        @default(now())
+  // Set by the sender that took the row, so two API servers never send it twice.
+  claimToken        String?         @db.Char(36)
+  lastError         String?         @db.VarChar(500)
+  providerMessageId String?         @db.VarChar(100)
+  sentAt            DateTime?
+  createdAt         DateTime        @default(now())
+
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([claimToken])
+  @@index([userId, createdAt])
+  @@map("notification_deliveries")
+}
+
+// A message from the Super Admin to every saver, every staff member, or both.
+// Each recipient gets it in their inbox and as a push notification.
+model Announcement {
+  id          String               @id @default(uuid()) @db.Char(36)
+  title       String               @db.VarChar(150)
+  body        String               @db.VarChar(500)
+  audience    AnnouncementAudience
+  recipients  Int // active users it went to
+  createdById String               @db.Char(36)
+  createdAt   DateTime             @default(now())
+
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@index([createdAt])
+  @@map("announcements")
+}
+
+// ---------- Audit & settings ----------
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String?  @db.Char(36)
+  action     String   @db.VarChar(100) // e.g. auth.login, collection.reverse
+  entityType String?  @db.VarChar(50)
+  entityId   String?  @db.VarChar(36)
+  before     Json?
+  after      Json?
+  ipAddress  String?  @db.VarChar(45)
+  deviceId   String?  @db.Char(36)
+  latitude   Decimal? @db.Decimal(9, 6)
+  longitude  Decimal? @db.Decimal(9, 6)
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
+
+model Setting {
+  key         String   @id @db.VarChar(100)
+  value       Json
+  updatedById String?  @db.Char(36)
+  updatedAt   DateTime @updatedAt
+
+  @@map("settings")
+}
+
+// Monthly statements sent to savers (SMS summary and app notice): one row
+// per account and month, saved with the notice, so none is sent twice even
+// with several API servers.
+model StatementSend {
+  id             String   @id @default(uuid()) @db.Char(36)
+  accountId      String   @db.Char(36)
+  month          String   @db.Char(7) // YYYY-MM
+  closingBalance Decimal  @db.Decimal(18, 2) // as sent to the saver
+  createdAt      DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, month])
+  @@index([month])
+  @@map("statement_sends")
+}
