@@ -1,5 +1,6 @@
 import { createBrowserRouter, Outlet } from 'react-router';
 import { ApprovalsPage } from '@/features/admin/approvals/ApprovalsPage';
+import { CashPage } from '@/features/admin/cash-reconciliation/CashPage';
 import { CollectionPage } from '@/features/admin/collections/CollectionPage';
 import { CollectionsPage } from '@/features/admin/collections/CollectionsPage';
 import { LimitsPage } from '@/features/admin/collections/LimitsPage';
@@ -28,6 +29,7 @@ const BUILT: Record<string, React.ReactNode> = {
   '/admin/collections': <CollectionsPage />,
   '/admin/withdrawals': <WithdrawalsPage />,
   '/admin/reversals': <ReversalsPage />,
+  '/admin/cash': <CashPage />,
 };
 
 /** Admin pages that aren't menu items, such as one withdrawal. */

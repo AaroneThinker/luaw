@@ -88,10 +88,10 @@ export const PENDING_KINDS: Record<string, { label: string; to: string }> = {
   reversals: { label: 'Reversals to decide', to: '/admin/reversals' },
   handovers_to_confirm: {
     label: 'Cash handovers to confirm',
-    to: '/admin/cash',
+    to: '/admin/cash?tab=handovers&status=SUBMITTED',
   },
   day_ends_to_review: {
     label: 'End-of-day counts to review',
-    to: '/admin/cash',
+    to: '/admin/cash?tab=day-end',
   },
 };

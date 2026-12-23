@@ -70,6 +70,16 @@ behind the same host, or put a proxy in front.
   receipts and paid-out withdrawals also have a Reverse button with the number
   filled in. An Admin's request waits for the Super Admin, who approves or
   rejects it on the reversal's page; the Super Admin's own applies at once.
+- **Cash & day end** (`/admin/cash`), three tabs. **Cash in hand:** per
+  currency, what was collected, reversed, handed over, not yet confirmed and
+  still held (the Super Admin sees every Admin). Admins record a handover from
+  here, cash at the office or a bank deposit with the slip number, up to what
+  they hold. **Handovers:** the Super Admin confirms them or flags them with a
+  reason. **Day end:** pick a day (Kampala time); Admins count their cash and
+  declare it per currency, 0 included, and can declare again until it's
+  reconciled. The Super Admin sees expected against declared for each Admin,
+  shortages in red, and reconciles or flags each count. Bank accounts for
+  deposits are managed on the Currencies screen (not built yet).
 - Every other menu item shows "Coming next" until its screen is built. The
   saver portal (`/my`) is a placeholder.
 
