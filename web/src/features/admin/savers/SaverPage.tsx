@@ -1,4 +1,10 @@
-import { ArrowLeft, BadgeCheck, ImageUp, UserRound } from 'lucide-react';
+import {
+  ArrowLeft,
+  BadgeCheck,
+  FileText,
+  ImageUp,
+  UserRound,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -245,11 +251,22 @@ function AccountsCard({ saver }: { saver: Saver }) {
                     {a.currency} {a.availableFormatted}
                   </TableCell>
                   <TableCell className="text-right">
-                    {canWithdraw &&
-                      a.status === 'ACTIVE' &&
-                      Number(a.available) > 0 && (
-                        <WithdrawForSaverButton saver={saver} account={a} />
-                      )}
+                    <div className="flex justify-end gap-2">
+                      <Button variant="ghost" size="sm" asChild>
+                        <Link
+                          to={`/admin/savers/${saver.id}/accounts/${a.id}/statement`}
+                          aria-label={`Statement for ${a.accountNumber}`}
+                        >
+                          <FileText aria-hidden />
+                          Statement
+                        </Link>
+                      </Button>
+                      {canWithdraw &&
+                        a.status === 'ACTIVE' &&
+                        Number(a.available) > 0 && (
+                          <WithdrawForSaverButton saver={saver} account={a} />
+                        )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

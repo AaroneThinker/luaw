@@ -5,6 +5,8 @@ import { CollectionPage } from '@/features/admin/collections/CollectionPage';
 import { CollectionsPage } from '@/features/admin/collections/CollectionsPage';
 import { LimitsPage } from '@/features/admin/collections/LimitsPage';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
+import { ReportsPage } from '@/features/admin/reports/ReportsPage';
+import { StatementPage } from '@/features/admin/reports/StatementPage';
 import { RegisterSaverPage } from '@/features/admin/savers/RegisterSaverPage';
 import { SaverPage } from '@/features/admin/savers/SaverPage';
 import { SaversPage } from '@/features/admin/savers/SaversPage';
@@ -30,6 +32,7 @@ const BUILT: Record<string, React.ReactNode> = {
   '/admin/withdrawals': <WithdrawalsPage />,
   '/admin/reversals': <ReversalsPage />,
   '/admin/cash': <CashPage />,
+  '/admin/reports': <ReportsPage />,
 };
 
 /** Admin pages that aren't menu items, such as one withdrawal. */
@@ -38,6 +41,10 @@ const ADMIN_PAGES = [
   { path: 'collections/:id', element: <CollectionPage /> },
   { path: 'savers/new', element: <RegisterSaverPage /> },
   { path: 'savers/:id', element: <SaverPage /> },
+  {
+    path: 'savers/:id/accounts/:accountId/statement',
+    element: <StatementPage />,
+  },
   { path: 'withdrawals/:id', element: <WithdrawalPage /> },
   { path: 'reversals/:id', element: <ReversalPage /> },
 ];

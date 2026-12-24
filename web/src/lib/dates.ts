@@ -50,3 +50,31 @@ const timeFormat = new Intl.DateTimeFormat('en-GB', {
 export function clockTime(when: string | Date): string {
   return timeFormat.format(new Date(when));
 }
+
+/** A YYYY-MM-DD business date as local midnight, so it never shifts a day. */
+function calendarDate(date: string): Date {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+const dayFormat = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
+
+/** "Tue 22 Dec", from a YYYY-MM-DD business date. */
+export function shortDay(date: string): string {
+  return dayFormat.format(calendarDate(date));
+}
+
+const dayYearFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+/** "22 Dec 2026", from a YYYY-MM-DD business date. */
+export function dayWithYear(date: string): string {
+  return dayYearFormat.format(calendarDate(date));
+}

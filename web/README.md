@@ -12,7 +12,8 @@ One React web app with two portals, chosen by the role of whoever logs in:
 **Stack:** React 19 + TypeScript with Vite, Tailwind CSS v4, shadcn/ui,
 TanStack Query + Axios, React Hook Form + Zod, React Router, sonner for
 toasts; Vitest + Testing Library for tests, oxlint and Prettier. Recharts
-(dashboards) and Leaflet (collections map) will come with those screens.
+for charts and Leaflet (react-leaflet, OpenStreetMap tiles) for the
+collection map; both load only when their report is opened.
 
 ## Running it
 
@@ -80,6 +81,19 @@ behind the same host, or put a proxy in front.
   reconciled. The Super Admin sees expected against declared for each Admin,
   shortages in red, and reconciles or flags each count. Bank accounts for
   deposits are managed on the Currencies screen (not built yet).
+- **Reports** (`/admin/reports`), filtered by days (the last 30 by default,
+  in Kampala business days), currency and, for the Super Admin, Admin; the
+  filters are in the link. **Collections & payouts:** totals and a chart per
+  currency, and each day with activity. **By Admin** (Super Admin): what
+  each Admin collected and paid out, savers served and cash in hand now.
+  **Reconciliation:** shortages and overages per Admin, the days that didn't
+  balance (each opening that day's review) and flagged handovers. **Collection
+  map:** where collections were recorded, up to 92 days and 1,000 points.
+  **Savings** (Super Admin): totals per currency, now or at the end of a past
+  day. Admins only ever see their own figures.
+- **Statements** (`/admin/savers/:id/accounts/:accountId/statement`, from
+  "Statement" on each account): one month's opening balance, entries and
+  closing balance, to print or download as the PDF the saver gets.
 - Every other menu item shows "Coming next" until its screen is built. The
   saver portal (`/my`) is a placeholder.
 

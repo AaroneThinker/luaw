@@ -6,7 +6,6 @@ import { Field } from '@/components/field';
 import { ReasonDialog } from '@/components/reason-dialog';
 import { ListSkeleton, LoadError } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -30,24 +29,15 @@ import { errorMessage } from '@/lib/api';
 import { formatAmountInput, parseAmountInput } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
-  DAY_END_STATUS_LABELS,
   useDayEnd,
   useDeclareDayEnd,
   useFlagDayEnd,
   useReconcileDayEnd,
   type DayEnd,
   type DayEndRow,
-  type DayEndStatus,
 } from './api';
-
-const STYLES: Record<DayEndStatus, string> = {
-  NOT_SUBMITTED: 'bg-muted text-muted-foreground',
-  OPEN: 'bg-muted text-muted-foreground',
-  SUBMITTED:
-    'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200',
-  RECONCILED: 'bg-primary/10 text-primary',
-  FLAGGED: 'bg-destructive/10 text-destructive',
-};
+import { DayEndStatusBadge } from './DayEndBits';
+import { differenceClass, differenceText } from './difference';
 
 const decimalsOf = (amount: string) => amount.split('.')[1]?.length ?? 0;
 
@@ -326,70 +316,58 @@ function DayTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((r) => {
-            const diff = r.difference === null ? null : Number(r.difference);
-            return (
-              <TableRow key={`${r.agent.id}-${r.currency}`}>
-                {showAgent && (
-                  <TableCell className="font-medium">
-                    {r.agent.fullName ?? '—'}
-                  </TableCell>
+          {rows.map((r) => (
+            <TableRow key={`${r.agent.id}-${r.currency}`}>
+              {showAgent && (
+                <TableCell className="font-medium">
+                  {r.agent.fullName ?? '—'}
+                </TableCell>
+              )}
+              <TableCell>{r.currency}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {r.collectedFormatted}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {r.handedOverFormatted}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {r.expectedFormatted}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {r.declaredFormatted ?? '—'}
+              </TableCell>
+              <TableCell
+                className={cn(
+                  'text-right font-medium tabular-nums',
+                  differenceClass(r.difference),
                 )}
-                <TableCell>{r.currency}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {r.collectedFormatted}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {r.handedOverFormatted}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {r.expectedFormatted}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {r.declaredFormatted ?? '—'}
-                </TableCell>
-                <TableCell
-                  className={cn(
-                    'text-right font-medium tabular-nums',
-                    diff !== null && diff < 0 && 'text-destructive',
-                    diff !== null &&
-                      diff > 0 &&
-                      'text-amber-700 dark:text-amber-300',
-                  )}
-                >
-                  {diff === null
-                    ? '—'
-                    : diff === 0
-                      ? 'Balanced'
-                      : `${diff < 0 ? 'Short' : 'Over'} ${r.differenceFormatted!.replace(/^-/, '')}`}
-                </TableCell>
-                <TableCell>
-                  <Badge variant="secondary" className={STYLES[r.status]}>
-                    {DAY_END_STATUS_LABELS[r.status]}
-                  </Badge>
-                  {r.changedSinceSubmitted && (
-                    <div className="mt-1 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
-                      <TriangleAlert className="size-3" aria-hidden />
-                      Expected changed since declared
-                    </div>
-                  )}
-                  {r.agentNote && (
-                    <div className="mt-1 max-w-56 text-xs text-muted-foreground">
-                      Admin: {r.agentNote}
-                    </div>
-                  )}
-                  {r.reviewNote && (
-                    <div className="mt-1 max-w-56 text-xs text-muted-foreground">
-                      Review: {r.reviewNote}
-                    </div>
-                  )}
-                </TableCell>
-                {actions && (
-                  <TableCell className="text-right">{actions(r)}</TableCell>
+              >
+                {differenceText(r.difference, r.differenceFormatted)}
+              </TableCell>
+              <TableCell>
+                <DayEndStatusBadge status={r.status} />
+                {r.changedSinceSubmitted && (
+                  <div className="mt-1 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
+                    <TriangleAlert className="size-3" aria-hidden />
+                    Expected changed since declared
+                  </div>
                 )}
-              </TableRow>
-            );
-          })}
+                {r.agentNote && (
+                  <div className="mt-1 max-w-56 text-xs text-muted-foreground">
+                    Admin: {r.agentNote}
+                  </div>
+                )}
+                {r.reviewNote && (
+                  <div className="mt-1 max-w-56 text-xs text-muted-foreground">
+                    Review: {r.reviewNote}
+                  </div>
+                )}
+              </TableCell>
+              {actions && (
+                <TableCell className="text-right">{actions(r)}</TableCell>
+              )}
+            </TableRow>
+          ))}
         </TableBody>
       </Table>
     </Card>
