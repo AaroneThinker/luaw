@@ -68,6 +68,12 @@ function DeviceDetails({ device }: { device: Device }) {
         </div>
         <DeviceStateBadge device={device} />
       </div>
+      <Link
+        to={`/admin/audit-log?entityType=device&entityId=${device.id}`}
+        className="-mt-3 inline-block text-sm text-muted-foreground underline hover:text-foreground"
+      >
+        History of this device
+      </Link>
 
       {!active && (
         <Alert>

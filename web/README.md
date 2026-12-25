@@ -115,8 +115,12 @@ behind the same host, or put a proxy in front.
   accounts Admins bank collected cash into, edit them, and hide one from
   Admins (it stays on past handovers). Changes reload every list that uses
   them, such as the register-a-saver form and the handover form.
-- Every other menu item shows "Coming next" until its screen is built. The
-  saver portal (`/my`) is a placeholder.
+- **Audit log** (`/admin/audit-log`, Super Admin): every change and sign-in,
+  newest first, 50 at a time. Filter by area, who did it and days (Kampala
+  time); click a name to see only what they did, or a record to see its whole
+  history. "Details" shows each field before and after, with the IP address,
+  device and place. Staff, device and saver pages link to their history.
+- The saver portal (`/my`) is a placeholder.
 
 ## Routing by role
 

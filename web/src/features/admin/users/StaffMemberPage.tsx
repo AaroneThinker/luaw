@@ -95,6 +95,20 @@ function MemberDetails({ member }: { member: StaffMember }) {
           {member.locked && <LockedBadge />}
         </div>
       </div>
+      <div className="-mt-3 flex flex-wrap gap-4 text-sm">
+        <Link
+          to={`/admin/audit-log?actor=${member.id}`}
+          className="text-muted-foreground underline hover:text-foreground"
+        >
+          What they did
+        </Link>
+        <Link
+          to={`/admin/audit-log?entityType=user&entityId=${member.id}`}
+          className="text-muted-foreground underline hover:text-foreground"
+        >
+          History of this account
+        </Link>
+      </div>
 
       {member.status !== 'ACTIVE' && member.statusReason && (
         <Alert>

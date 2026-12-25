@@ -1,4 +1,5 @@
 import { createBrowserRouter, Outlet } from 'react-router';
+import { AuditLogPage } from '@/features/admin/audit-log/AuditLogPage';
 import { ApprovalsPage } from '@/features/admin/approvals/ApprovalsPage';
 import { CashPage } from '@/features/admin/cash-reconciliation/CashPage';
 import { CollectionPage } from '@/features/admin/collections/CollectionPage';
@@ -26,12 +27,11 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { SaverHomePage } from '@/features/saver/dashboard/SaverHomePage';
 import { ADMIN_NAV } from './admin-nav';
 import { AdminLayout } from './AdminLayout';
-import { ComingSoon } from './ComingSoon';
 import { HomeRedirect, RequireUser } from './guards';
 import { NotFound } from './NotFound';
 
-/** Screens built so far; the rest of the menu shows "coming next". */
-const BUILT: Record<string, React.ReactNode> = {
+/** The screen for each item of the admin menu. */
+export const SCREENS: Record<string, React.ReactNode> = {
   '/admin': <DashboardPage />,
   '/admin/savers': <SaversPage />,
   '/admin/approvals': <ApprovalsPage />,
@@ -43,6 +43,7 @@ const BUILT: Record<string, React.ReactNode> = {
   '/admin/users': <StaffPage />,
   '/admin/devices': <DevicesPage />,
   '/admin/currencies': <CurrenciesPage />,
+  '/admin/audit-log': <AuditLogPage />,
 };
 
 /** Admin pages that aren't menu items, such as one withdrawal. */
@@ -118,7 +119,8 @@ export const routes = [
     ),
     children: [
       ...ADMIN_NAV.map((item) => {
-        const page = BUILT[item.to] ?? <ComingSoon title={item.label} />;
+        const page = SCREENS[item.to];
+        if (!page) throw new Error(`No screen for the menu item ${item.to}`);
         const element = item.roles ? (
           <RequireUser roles={item.roles}>{page}</RequireUser>
         ) : (

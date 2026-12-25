@@ -41,6 +41,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { useMe } from '@/features/auth/auth';
 import { errorMessage } from '@/lib/api';
 import { clockTime, dateTime, timeAgo } from '@/lib/dates';
 import { formatAmountInput, parseAmountInput } from '@/lib/format';
@@ -83,6 +84,7 @@ export function SaverPage() {
 
 function SaverDetails({ saver }: { saver: Saver }) {
   const photo = useAuthImage(saver.photoUrl);
+  const isSuperAdmin = useMe().data?.role === 'SUPER_ADMIN';
 
   return (
     <>
@@ -105,6 +107,14 @@ function SaverDetails({ saver }: { saver: Saver }) {
         </div>
         <SaverStatusBadge status={saver.status} />
       </div>
+      {isSuperAdmin && (
+        <Link
+          to={`/admin/audit-log?entityType=user&entityId=${saver.id}`}
+          className="-mt-3 inline-block text-sm text-muted-foreground underline hover:text-foreground"
+        >
+          History of this saver
+        </Link>
+      )}
 
       {saver.status === 'PENDING' ? (
         <>

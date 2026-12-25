@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FakeApi } from '@/test/fake-api';
 import { admin, renderApp, saver, superAdmin } from '@/test/render-app';
-import { navFor } from './admin-nav';
+import { ADMIN_NAV, navFor } from './admin-nav';
+import { SCREENS } from './router';
 
 const emptyDashboard = (fake: FakeApi) =>
   fake
@@ -84,12 +85,8 @@ describe('routing by role', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows "coming next" for a screen not built yet', async () => {
-    renderApp('/admin/audit-log', superAdmin);
-    expect(
-      await screen.findByRole('heading', { name: 'Audit log' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Coming next')).toBeInTheDocument();
+  it('has a screen for every menu item', () => {
+    expect(ADMIN_NAV.filter((item) => !SCREENS[item.to])).toEqual([]);
   });
 });
 

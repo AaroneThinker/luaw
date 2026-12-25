@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FakeApi } from '@/test/fake-api';
-import { admin, renderApp } from '@/test/render-app';
+import { admin, renderApp, superAdmin } from '@/test/render-app';
 import type { Saver, SaverSummary } from './api';
 
 const CURRENCIES = [
@@ -248,6 +248,23 @@ describe('one saver', () => {
     expect(fake.calls.find((c) => c.url.endsWith('/photo'))!.auth).toBe(
       'Bearer access',
     );
+  });
+
+  it("links to the saver's history for the Super Admin only", async () => {
+    fake.on('GET /savers/s-1', { status: 200, data: saver() });
+    renderApp('/admin/savers/s-1', admin);
+    await screen.findByRole('heading', { name: 'Jane Namubiru' });
+    expect(
+      screen.queryByRole('link', { name: 'History of this saver' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the Super Admin a link to the saver's history", async () => {
+    fake.on('GET /savers/s-1', { status: 200, data: saver() });
+    renderApp('/admin/savers/s-1', superAdmin);
+    expect(
+      await screen.findByRole('link', { name: 'History of this saver' }),
+    ).toHaveAttribute('href', '/admin/audit-log?entityType=user&entityId=s-1');
   });
 
   it('opens an account in a currency the saver lacks', async () => {

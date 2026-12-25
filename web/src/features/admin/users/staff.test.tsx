@@ -197,6 +197,16 @@ describe('one staff member', () => {
       await screen.findByRole('heading', { name: 'Grace Achieng' }),
     ).toBeInTheDocument();
     expect(screen.getByText('by Grace Nakato')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'What they did' })).toHaveAttribute(
+      'href',
+      '/admin/audit-log?actor=admin-2',
+    );
+    expect(
+      screen.getByRole('link', { name: 'History of this account' }),
+    ).toHaveAttribute(
+      'href',
+      '/admin/audit-log?entityType=user&entityId=admin-2',
+    );
     // Only currencies they actually hold.
     expect(screen.getByText('250,000')).toBeInTheDocument();
     expect(screen.queryByText('0.00')).not.toBeInTheDocument();
