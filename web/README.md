@@ -102,6 +102,13 @@ behind the same host, or put a proxy in front.
   unlock, suspend or deactivate with a reason, and reactivate. Deactivating
   warns when they still hold cash; the API refuses it until the handover is
   recorded. Super Admin accounts are shown but can't be changed here.
+- **Devices** (`/admin/devices`, Super Admin): filter by Admin, type and
+  status; each shows whether it is linked, waiting for its setup code, or the
+  code expired. "Register a device" (`/admin/devices/new`, or from an Admin's
+  page) shows the one-time setup code the Admin enters on the device within
+  24 hours. A device's page deactivates it with a reason (signed out at once)
+  or gives a new setup code: after a reinstall, to hand it to another Admin,
+  or to bring a deactivated one back.
 - Every other menu item shows "Coming next" until its screen is built. The
   saver portal (`/my`) is a placeholder.
 

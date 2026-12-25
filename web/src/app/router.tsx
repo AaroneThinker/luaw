@@ -3,6 +3,9 @@ import { ApprovalsPage } from '@/features/admin/approvals/ApprovalsPage';
 import { CashPage } from '@/features/admin/cash-reconciliation/CashPage';
 import { CollectionPage } from '@/features/admin/collections/CollectionPage';
 import { CollectionsPage } from '@/features/admin/collections/CollectionsPage';
+import { DevicePage } from '@/features/admin/devices/DevicePage';
+import { DevicesPage } from '@/features/admin/devices/DevicesPage';
+import { RegisterDevicePage } from '@/features/admin/devices/RegisterDevicePage';
 import { LimitsPage } from '@/features/admin/collections/LimitsPage';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
 import { ReportsPage } from '@/features/admin/reports/ReportsPage';
@@ -37,6 +40,7 @@ const BUILT: Record<string, React.ReactNode> = {
   '/admin/cash': <CashPage />,
   '/admin/reports': <ReportsPage />,
   '/admin/users': <StaffPage />,
+  '/admin/devices': <DevicesPage />,
 };
 
 /** Admin pages that aren't menu items, such as one withdrawal. */
@@ -64,6 +68,22 @@ const ADMIN_PAGES = [
     element: (
       <RequireUser roles={['SUPER_ADMIN']}>
         <StaffMemberPage />
+      </RequireUser>
+    ),
+  },
+  {
+    path: 'devices/new',
+    element: (
+      <RequireUser roles={['SUPER_ADMIN']}>
+        <RegisterDevicePage />
+      </RequireUser>
+    ),
+  },
+  {
+    path: 'devices/:id',
+    element: (
+      <RequireUser roles={['SUPER_ADMIN']}>
+        <DevicePage />
       </RequireUser>
     ),
   },

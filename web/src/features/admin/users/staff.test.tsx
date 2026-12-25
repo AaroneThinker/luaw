@@ -146,9 +146,7 @@ describe('adding an Admin', () => {
     expect(
       await screen.findByRole('heading', { name: 'Grace Achieng is added' }),
     ).toBeInTheDocument();
-    expect(screen.getByTestId('temporary-password')).toHaveTextContent(
-      'Kp7mW2xQ',
-    );
+    expect(screen.getByTestId('one-time-code')).toHaveTextContent('Kp7mW2xQ');
     expect(posts(fake)[0]!.body).toEqual({
       fullName: 'Grace Achieng',
       username: 'grace.a',
@@ -181,7 +179,7 @@ describe('adding an Admin', () => {
     expect(
       await screen.findByText('This username is taken'),
     ).toBeInTheDocument();
-    expect(screen.queryByTestId('temporary-password')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('one-time-code')).not.toBeInTheDocument();
   });
 });
 
@@ -205,7 +203,12 @@ describe('one staff member', () => {
     expect(
       screen.getByRole('link', { name: 'See their collections' }),
     ).toHaveAttribute('href', '/admin/collections?agent=admin-2');
-    expect(screen.getByText('Kawempe terminal')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Kawempe terminal' }),
+    ).toHaveAttribute('href', '/admin/devices/dev-1');
+    expect(
+      screen.getByRole('link', { name: 'Register a device for them' }),
+    ).toHaveAttribute('href', '/admin/devices/new?agent=admin-2');
     expect(screen.getByText('POS terminal')).toBeInTheDocument();
     // Not locked, so nothing to unlock.
     expect(
@@ -285,7 +288,7 @@ describe('one staff member', () => {
       within(dialog).getByRole('button', { name: 'Reset password' }),
     );
 
-    expect(await screen.findByTestId('temporary-password')).toHaveTextContent(
+    expect(await screen.findByTestId('one-time-code')).toHaveTextContent(
       'Zr4nT8vB',
     );
     await user.click(screen.getByRole('button', { name: 'Done' }));
@@ -299,7 +302,7 @@ describe('one staff member', () => {
     expect(
       await screen.findByText(/Their current password stops working/),
     ).toBeInTheDocument();
-    expect(screen.queryByTestId('temporary-password')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('one-time-code')).not.toBeInTheDocument();
   });
 
   it('suspends with a reason, then can reactivate', async () => {

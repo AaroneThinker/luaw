@@ -517,15 +517,22 @@ function CashCard({ member }: { member: StaffMember }) {
 const DEVICE_TYPES = { PHONE: 'Phone', POS_TERMINAL: 'POS terminal' };
 
 function DevicesCard({ member }: { member: StaffMember }) {
+  const canAdd = member.status === 'ACTIVE';
   return (
     <Card>
       <CardHeader>
         <CardTitle>Devices</CardTitle>
         <CardDescription>
-          The phones and terminals they collect with.
+          The phones and terminals they collect with.{' '}
+          <Link
+            to={`/admin/devices?agent=${member.id}`}
+            className="underline hover:text-foreground"
+          >
+            See them on the Devices page
+          </Link>
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
         {member.devices.length === 0 ? (
           <p className="text-sm text-muted-foreground">No devices yet.</p>
         ) : (
@@ -542,8 +549,13 @@ function DevicesCard({ member }: { member: StaffMember }) {
             <TableBody>
               {member.devices.map((d) => (
                 <TableRow key={d.id}>
-                  <TableCell className="font-medium">
-                    {d.label ?? 'Unnamed'}
+                  <TableCell>
+                    <Link
+                      to={`/admin/devices/${d.id}`}
+                      className="font-medium hover:underline"
+                    >
+                      {d.label ?? d.serialNumber ?? 'Unnamed'}
+                    </Link>
                   </TableCell>
                   <TableCell>{DEVICE_TYPES[d.type]}</TableCell>
                   <TableCell>{d.serialNumber ?? '—'}</TableCell>
@@ -557,6 +569,13 @@ function DevicesCard({ member }: { member: StaffMember }) {
               ))}
             </TableBody>
           </Table>
+        )}
+        {canAdd && (
+          <Button variant="outline" size="sm" asChild>
+            <Link to={`/admin/devices/new?agent=${member.id}`}>
+              Register a device for them
+            </Link>
+          </Button>
         )}
       </CardContent>
     </Card>
