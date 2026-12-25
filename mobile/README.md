@@ -100,11 +100,45 @@ button on the Admin's home:
 - These need a connection: the server has no offline queue for them, and the
   office has signal.
 
+**Registering savers in the field** (`features/agent/registrations/`), from
+"Register a saver" on the Admin's home. It works with no signal:
+
+- **The form:** full name and phone number, then optional national ID, area,
+  email, next of kin, and photos of the saver and their national ID card.
+  Phone numbers can be typed the local way (0700 123 456); the app sends
+  +256... (`core/utils/phone.dart`). Tick the currencies to open accounts in;
+  the first ticked is the preferred one. A phone number already on the
+  phone's saver list is caught before anything is sent.
+- **Photos** are taken with the camera, shrunk to about 1200 px
+  (`core/photos/photo_taker.dart`), kept in the app's folder, and uploaded
+  once the server has numbered the saver. A photo the server refuses is
+  dropped with the reason shown; with no signal it waits.
+- **Saved first, then sent,** like collections. The registration goes into
+  the phone's database with a key made when the form opens, then straight to
+  `POST /savers`. A clear no (a phone, national ID or email already in use)
+  is shown on the form, which stays filled in.
+- **With no signal** it waits ("Saved on this phone"), and a stand-in saver
+  joins the saver list at once, with a "New UGX account", so the Admin can
+  take the first deposit before leaving. The next `POST /sync` sends the
+  registration ahead of its collections, which name the saver by the
+  registration's key and the currency. Once the server answers, the
+  stand-in is replaced by the real saver and those collections move to the
+  real account and customer number.
+- **Refused in a sync** (the phone was taken meanwhile, say): the saver
+  leaves the list, so no more cash is taken for them, and the home screen
+  shows the reason. "Correct and send again" reopens the form filled in, with
+  the photos; any cash recorded for them is refused too and must be recorded
+  again.
+- **After registering:** the customer number and account numbers, "Collect
+  cash from …", and an optional phone check: the server texts a code and the
+  saver reads it out. The saver chooses a password later with "Forgot
+  password" in the app.
+
 The saver's home screen is a placeholder for now.
 
-**Next:** registering savers in the field (offline too), receipts and
-printing, NFC cards and QR codes, then the saver's screens, fingerprint
-unlock and push notifications.
+**Next:** receipts and printing, NFC cards and QR codes (both wait for the
+POS terminal brand), then the saver's screens, fingerprint unlock and push
+notifications.
 
 ## Layout
 

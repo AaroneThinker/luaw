@@ -156,70 +156,75 @@ class _FormState extends ConsumerState<_Form> {
       );
     }
 
+    // A scroll view, not a ListView: a ListView drops fields scrolled out
+    // of sight, and the form only checks fields that are built.
     return Form(
       key: _form,
-      child: ListView(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            'Count the cash you hold now.',
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: 4),
-          Text('Business day ${day.date}'),
-          if (waiting.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            FormError(
-              'Collections of '
-              '${waiting.entries.map((e) => formatAmount(e.value, e.key)).join(' and ')} '
-              'are still on this phone, so your records are short by that '
-              'much. Send them first (pull down on the home screen), or '
-              'declare now and again once they are sent.',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Count the cash you hold now.',
+              style: theme.textTheme.titleMedium,
             ),
-          ],
-          const SizedBox(height: 16),
-          for (final r in day.rows) ...[
+            const SizedBox(height: 4),
+            Text('Business day ${day.date}'),
+            if (waiting.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              FormError(
+                'Collections of '
+                '${waiting.entries.map((e) => formatAmount(e.value, e.key)).join(' and ')} '
+                'are still on this phone, so your records are short by that '
+                'much. Send them first (pull down on the home screen), or '
+                'declare now and again once they are sent.',
+              ),
+            ],
+            const SizedBox(height: 16),
+            for (final r in day.rows) ...[
+              TextFormField(
+                controller: _counted[r.currency],
+                enabled: !_busy && !r.reconciled,
+                keyboardType: TextInputType.numberWithOptions(
+                  decimal: _decimals(r.currency) > 0,
+                ),
+                style: theme.textTheme.headlineSmall,
+                decoration: InputDecoration(
+                  labelText: '${r.currency} counted',
+                  prefixText: '${r.currency} ',
+                  helperText:
+                      'Your records say ${r.currency} ${r.expectedFormatted}'
+                      '${r.declaredYet ? ' · you declared ${r.declaredFormatted}' : ''}',
+                ),
+                inputFormatters: [AmountInputFormatter(_decimals(r.currency))],
+                validator: (v) => _parse(v ?? '', r.currency) == null
+                    ? 'Enter the ${r.currency} you counted (0 if none)'
+                    : null,
+              ),
+              const SizedBox(height: 16),
+            ],
             TextFormField(
-              controller: _counted[r.currency],
-              enabled: !_busy && !r.reconciled,
-              keyboardType: TextInputType.numberWithOptions(
-                decimal: _decimals(r.currency) > 0,
+              controller: _note,
+              enabled: !_busy,
+              maxLength: 255,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Note (optional)',
+                helperText: 'Explain any difference, e.g. change given.',
               ),
-              style: theme.textTheme.headlineSmall,
-              decoration: InputDecoration(
-                labelText: '${r.currency} counted',
-                prefixText: '${r.currency} ',
-                helperText:
-                    'Your records say ${r.currency} ${r.expectedFormatted}'
-                    '${r.declaredYet ? ' · you declared ${r.declaredFormatted}' : ''}',
-              ),
-              inputFormatters: [AmountInputFormatter(_decimals(r.currency))],
-              validator: (v) => _parse(v ?? '', r.currency) == null
-                  ? 'Enter the ${r.currency} you counted (0 if none)'
-                  : null,
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 16),
+              FormError(_error!),
+            ],
             const SizedBox(height: 16),
-          ],
-          TextFormField(
-            controller: _note,
-            enabled: !_busy,
-            maxLength: 255,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Note (optional)',
-              helperText: 'Explain any difference, e.g. change given.',
+            FilledButton(
+              onPressed: _busy ? null : _submit,
+              child: Text(_busy ? 'Sending…' : 'Declare'),
             ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 16),
-            FormError(_error!),
           ],
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _busy ? null : _submit,
-            child: Text(_busy ? 'Sending…' : 'Declare'),
-          ),
-        ],
+        ),
       ),
     );
   }

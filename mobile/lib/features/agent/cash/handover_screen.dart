@@ -166,149 +166,155 @@ class _FormState extends ConsumerState<_Form> {
         ? ref.watch(_bankAccountsProvider(row.currency))
         : null;
 
+    // A scroll view, not a ListView: a ListView drops fields scrolled out
+    // of sight, and the form only checks fields that are built.
     return Form(
       key: _form,
-      child: ListView(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        children: [
-          if (widget.rows.length > 1) ...[
-            Text('Currency', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final r in widget.rows)
-                  ChoiceChip(
-                    label: Text(r.currency),
-                    selected: r.currency == row.currency,
-                    onSelected: _busy
-                        ? null
-                        : (_) => setState(() {
-                            _row = r;
-                            _amount.clear();
-                            _bankAccountId = null;
-                          }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-          Text(
-            'You hold ${row.currency} ${row.cashInHandFormatted}',
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: 16),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(
-                value: 'CASH',
-                label: Text('At the office'),
-                icon: Icon(Icons.storefront_outlined),
-              ),
-              ButtonSegment(
-                value: 'BANK',
-                label: Text('Banked'),
-                icon: Icon(Icons.account_balance_outlined),
-              ),
-            ],
-            selected: {_method},
-            onSelectionChanged: _busy
-                ? null
-                : (s) => setState(() => _method = s.first),
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            key: ValueKey('amount-${row.currency}'),
-            controller: _amount,
-            enabled: !_busy,
-            keyboardType: TextInputType.numberWithOptions(
-              decimal: decimals > 0,
-            ),
-            style: theme.textTheme.headlineSmall,
-            decoration: InputDecoration(
-              labelText: 'Amount',
-              prefixText: '${row.currency} ',
-            ),
-            inputFormatters: [AmountInputFormatter(decimals)],
-            validator: (v) {
-              final amount = parseAmountInput(v ?? '', decimals);
-              if (amount == null) return 'Enter the amount handed over';
-              if (toMinorUnits(amount, decimals) >
-                  toMinorUnits(row.cashInHand, decimals)) {
-                return 'More than you hold (${row.currency} '
-                    '${row.cashInHandFormatted})';
-              }
-              return null;
-            },
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: _busy
-                  ? null
-                  : () => _amount.text = formatAmountInput(
-                      row.cashInHand,
-                      decimals,
-                    ),
-              child: Text(
-                'All of it: ${row.currency} ${row.cashInHandFormatted}',
-              ),
-            ),
-          ),
-          if (_method == 'BANK') ...[
-            const SizedBox(height: 8),
-            switch (banks!) {
-              AsyncData(value: final list) when list.isEmpty => FormError(
-                'There is no ${row.currency} bank account to bank into. '
-                'Ask the Super Admin to add one, or hand the cash over at '
-                'the office.',
-              ),
-              AsyncData(value: final list) => DropdownButtonFormField<String>(
-                initialValue: _bankAccountId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Bank account'),
-                items: [
-                  for (final b in list)
-                    DropdownMenuItem(
-                      value: b.id,
-                      child: Text(b.label, overflow: TextOverflow.ellipsis),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.rows.length > 1) ...[
+              Text('Currency', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final r in widget.rows)
+                    ChoiceChip(
+                      label: Text(r.currency),
+                      selected: r.currency == row.currency,
+                      onSelected: _busy
+                          ? null
+                          : (_) => setState(() {
+                              _row = r;
+                              _amount.clear();
+                              _bankAccountId = null;
+                            }),
                     ),
                 ],
-                onChanged: _busy
-                    ? null
-                    : (v) => setState(() => _bankAccountId = v),
-                validator: (v) => v == null ? 'Choose the bank account' : null,
               ),
-              AsyncError(:final error) => FormError(
-                apiErrorMessage(
-                  error,
-                  fallback: "Couldn't load the bank accounts.",
+              const SizedBox(height: 16),
+            ],
+            Text(
+              'You hold ${row.currency} ${row.cashInHandFormatted}',
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 16),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                  value: 'CASH',
+                  label: Text('At the office'),
+                  icon: Icon(Icons.storefront_outlined),
                 ),
-              ),
-              _ => const LinearProgressIndicator(),
-            },
+                ButtonSegment(
+                  value: 'BANK',
+                  label: Text('Banked'),
+                  icon: Icon(Icons.account_balance_outlined),
+                ),
+              ],
+              selected: {_method},
+              onSelectionChanged: _busy
+                  ? null
+                  : (s) => setState(() => _method = s.first),
+            ),
             const SizedBox(height: 16),
             TextFormField(
-              controller: _reference,
+              key: ValueKey('amount-${row.currency}'),
+              controller: _amount,
               enabled: !_busy,
-              decoration: const InputDecoration(
-                labelText: 'Deposit slip number',
+              keyboardType: TextInputType.numberWithOptions(
+                decimal: decimals > 0,
               ),
-              validator: (v) => (v ?? '').trim().isEmpty
-                  ? 'Enter the number on the deposit slip'
-                  : null,
+              style: theme.textTheme.headlineSmall,
+              decoration: InputDecoration(
+                labelText: 'Amount',
+                prefixText: '${row.currency} ',
+              ),
+              inputFormatters: [AmountInputFormatter(decimals)],
+              validator: (v) {
+                final amount = parseAmountInput(v ?? '', decimals);
+                if (amount == null) return 'Enter the amount handed over';
+                if (toMinorUnits(amount, decimals) >
+                    toMinorUnits(row.cashInHand, decimals)) {
+                  return 'More than you hold (${row.currency} '
+                      '${row.cashInHandFormatted})';
+                }
+                return null;
+              },
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => _amount.text = formatAmountInput(
+                        row.cashInHand,
+                        decimals,
+                      ),
+                child: Text(
+                  'All of it: ${row.currency} ${row.cashInHandFormatted}',
+                ),
+              ),
+            ),
+            if (_method == 'BANK') ...[
+              const SizedBox(height: 8),
+              switch (banks!) {
+                AsyncData(value: final list) when list.isEmpty => FormError(
+                  'There is no ${row.currency} bank account to bank into. '
+                  'Ask the Super Admin to add one, or hand the cash over at '
+                  'the office.',
+                ),
+                AsyncData(value: final list) => DropdownButtonFormField<String>(
+                  initialValue: _bankAccountId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Bank account'),
+                  items: [
+                    for (final b in list)
+                      DropdownMenuItem(
+                        value: b.id,
+                        child: Text(b.label, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (v) => setState(() => _bankAccountId = v),
+                  validator: (v) =>
+                      v == null ? 'Choose the bank account' : null,
+                ),
+                AsyncError(:final error) => FormError(
+                  apiErrorMessage(
+                    error,
+                    fallback: "Couldn't load the bank accounts.",
+                  ),
+                ),
+                _ => const LinearProgressIndicator(),
+              },
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _reference,
+                enabled: !_busy,
+                decoration: const InputDecoration(
+                  labelText: 'Deposit slip number',
+                ),
+                validator: (v) => (v ?? '').trim().isEmpty
+                    ? 'Enter the number on the deposit slip'
+                    : null,
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 16),
+              FormError(_error!),
+            ],
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _busy ? null : _submit,
+              child: Text(_busy ? 'Saving…' : 'Hand over'),
             ),
           ],
-          if (_error != null) ...[
-            const SizedBox(height: 16),
-            FormError(_error!),
-          ],
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: _busy ? null : _submit,
-            child: Text(_busy ? 'Saving…' : 'Hand over'),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -51,8 +51,17 @@ class FakeServer implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    // Read the upload to the end, as a server would; this also lets go of
+    // any file it streams from.
+    await requestStream?.drain<void>();
     Map<String, dynamic>? body;
-    if (options.data is Map) {
+    if (options.data is FormData) {
+      final form = options.data as FormData;
+      body = {
+        for (final f in form.fields) f.key: f.value,
+        for (final f in form.files) f.key: f.value.filename,
+      };
+    } else if (options.data is Map) {
       body = Map<String, dynamic>.from(options.data as Map);
     } else if (options.data is String && (options.data as String).isNotEmpty) {
       body = jsonDecode(options.data as String) as Map<String, dynamic>;
@@ -324,3 +333,49 @@ const bankAccountsJson = [
     'isActive': true,
   },
 ];
+
+/// The saver POST /savers (or a sync's `result`) returns for a new
+/// registration.
+Map<String, dynamic> newSaverJson({
+  String id = 'saver-9',
+  String fullName = 'Grace Namata',
+  String phone = '+256701999888',
+  String customerNumber = 'C000000009',
+  List<String> currencies = const ['UGX'],
+  bool phoneVerified = false,
+}) => {
+  'id': id,
+  'status': 'ACTIVE',
+  'fullName': fullName,
+  'username': customerNumber.toLowerCase(),
+  'email': null,
+  'phone': phone,
+  'phoneVerified': phoneVerified,
+  'createdAt': '2026-12-25T07:30:00.000Z',
+  'customerNumber': customerNumber,
+  'qrCode': 'QR-$id',
+  'nfcCardUid': null,
+  'nationalId': null,
+  'area': 'Kawempe',
+  'photoUrl': null,
+  'nationalIdPhotoUrl': null,
+  'nextOfKin': {'name': null, 'phone': null, 'relationship': null},
+  'preferredCurrency': currencies.first,
+  'registeredById': 'admin-1',
+  'registeredAt': '2026-12-25T07:30:00.000Z',
+  'approvedById': 'admin-1',
+  'approvedAt': '2026-12-25T07:30:00.000Z',
+  'accounts': [
+    for (final c in currencies)
+      {
+        'id': 'acc-$id-${c.toLowerCase()}',
+        'accountNumber': '$c-${customerNumber.substring(1)}',
+        'currency': c,
+        'status': 'ACTIVE',
+        'balance': '0',
+        'balanceFormatted': '0',
+        'available': '0',
+        'availableFormatted': '0',
+      },
+  ],
+};

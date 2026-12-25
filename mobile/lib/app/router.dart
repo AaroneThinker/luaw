@@ -11,6 +11,8 @@ import '../features/agent/collections/find_saver_screen.dart';
 import '../features/agent/collections/receipt_screen.dart';
 import '../features/agent/collections/record_collection_screen.dart';
 import '../features/agent/home/agent_home_screen.dart';
+import '../features/agent/registrations/register_saver_screen.dart';
+import '../features/agent/registrations/registration_screen.dart';
 import '../features/auth/change_password_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/set_pin_screen.dart';
@@ -93,6 +95,17 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
               GoRoute(path: 'day-end', builder: (_, _) => const DayEndScreen()),
             ],
+          ),
+          GoRoute(
+            path: 'register',
+            builder: (_, state) =>
+                RegisterSaverScreen(again: state.uri.queryParameters['again']),
+          ),
+          GoRoute(
+            path: 'registrations/:key',
+            builder: (_, state) => RegistrationScreen(
+              registrationKey: state.pathParameters['key']!,
+            ),
           ),
           GoRoute(
             path: 'receipts/:key',

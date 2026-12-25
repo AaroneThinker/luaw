@@ -9,6 +9,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/auth/session.dart';
 import '../../../core/location/location.dart';
 import '../../../core/storage/local_db.dart';
+import '../registrations/registrations_repo.dart';
 import '../savers/saver_directory.dart';
 
 /// The receipt the API returns for a collection.
@@ -102,19 +103,27 @@ String apiTime(DateTime t) => DateTime.fromMillisecondsSinceEpoch(
   isUtc: true,
 ).toIso8601String();
 
-/// Records collections and sends them.
+/// Records collections and sends the device's queue.
 ///
 /// Every collection is saved on the device first, then sent straight away
 /// with POST /collections. Without a connection it waits on the device and
 /// goes later with POST /sync, under the same idempotency key, so it is
-/// never saved twice.
+/// never saved twice. The sync also carries saver registrations made
+/// offline, ahead of the collections, which may be for those savers.
 class CollectionsRepo {
-  CollectionsRepo(this._db, this._api, this._location, this._clock);
+  CollectionsRepo(
+    this._db,
+    this._api,
+    this._location,
+    this._clock,
+    this._registrations,
+  );
 
   final LocalDb _db;
   final Dio _api;
   final LocationService _location;
   final DateTime Function() _clock;
+  final RegistrationsRepo _registrations;
   static const _uuid = Uuid();
   static const batchSize = 100;
 
@@ -151,6 +160,13 @@ class CollectionsRepo {
             longitude: Value(place?.longitude),
           ),
         );
+
+    // A saver the server hasn't numbered yet has no account id to send:
+    // the sync sends their registration first, then this collection.
+    if (isLocalId(account.id)) {
+      await sendWaiting();
+      return key;
+    }
 
     try {
       final res = await _api.post<Map<String, dynamic>>(
@@ -192,17 +208,20 @@ class CollectionsRepo {
     var sent = 0, refused = 0;
     final tried = <String>{};
     while (true) {
-      final batch =
-          await (_db.select(_db.collections)
-                ..where(
-                  (c) =>
-                      c.state.equals(CollectionState.waiting) &
-                      c.key.isNotIn(tried),
-                )
-                ..orderBy([(c) => OrderingTerm.asc(c.collectedAt)])
-                ..limit(batchSize))
-              .get();
-      if (batch.isEmpty) break;
+      // Registrations first: collections may be for those savers.
+      final registrations = await _registrations.waitingItems(batchSize);
+      final batch = registrations.length == batchSize
+          ? const <LocalCollection>[]
+          : await (_db.select(_db.collections)
+                  ..where(
+                    (c) =>
+                        c.state.equals(CollectionState.waiting) &
+                        c.key.isNotIn(tried),
+                  )
+                  ..orderBy([(c) => OrderingTerm.asc(c.collectedAt)])
+                  ..limit(batchSize - registrations.length))
+                .get();
+      if (batch.isEmpty && registrations.isEmpty) break;
       tried.addAll(batch.map((c) => c.key));
 
       final Map<String, dynamic> res;
@@ -211,12 +230,13 @@ class CollectionsRepo {
           '/sync',
           data: {
             'items': [
+              ...registrations,
               for (final c in batch)
                 {
                   'type': 'collection',
                   'idempotencyKey': c.key,
                   'data': {
-                    'accountId': c.accountId,
+                    ..._accountOf(c),
                     ..._body(c.amount, c.collectedAt, c.latitude, c.longitude),
                   },
                 },
@@ -232,8 +252,24 @@ class CollectionsRepo {
         );
       }
 
+      var registrationsLeft = false;
       for (final r in (res['results'] as List).cast<Map<String, dynamic>>()) {
         final key = r['idempotencyKey'] as String;
+        if (r['type'] == 'saver_registration') {
+          switch (r['status']) {
+            case 'ACCEPTED' || 'DUPLICATE':
+              await _registrations.markSent(
+                key,
+                r['result'] as Map<String, dynamic>,
+              );
+            case 'REJECTED':
+              await _registrations.markRefused(key, r['error'] as String?);
+            default: // RETRY
+              registrationsLeft = true;
+              await _registrations.noteRetry(key, r['error'] as String?);
+          }
+          continue;
+        }
         switch (r['status']) {
           case 'ACCEPTED' || 'DUPLICATE':
             await _markSent(key, r['result'] as Map<String, dynamic>);
@@ -256,6 +292,9 @@ class CollectionsRepo {
             );
         }
       }
+      // The server wants those registrations again later; sending them
+      // again now would only loop.
+      if (registrationsLeft) break;
     }
     return SyncOutcome(
       sent: sent,
@@ -300,6 +339,13 @@ class CollectionsRepo {
     _db.collections,
   )..where((c) => c.key.equals(key))).watchSingleOrNull();
 
+  /// The account a queued collection goes into: its id, or for a saver the
+  /// server hasn't numbered yet, their registration and the currency.
+  static Map<String, dynamic> _accountOf(LocalCollection c) =>
+      isLocalId(c.accountId)
+      ? {'saverKey': registrationKeyOf(c.accountId), 'currency': c.currency}
+      : {'accountId': c.accountId};
+
   Map<String, dynamic> _body(
     String amount,
     DateTime collectedAt,
@@ -337,6 +383,7 @@ final collectionsRepoProvider = Provider<CollectionsRepo>(
     ref.watch(apiProvider),
     ref.watch(locationProvider),
     ref.watch(clockProvider),
+    ref.watch(registrationsRepoProvider),
   ),
 );
 

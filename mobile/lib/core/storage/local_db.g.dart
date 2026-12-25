@@ -2135,6 +2135,843 @@ class CollectionsCompanion extends UpdateCompanion<LocalCollection> {
   }
 }
 
+class $RegistrationsTable extends Registrations
+    with TableInfo<$RegistrationsTable, LocalRegistration> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RegistrationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stateMeta = const VerificationMeta('state');
+  @override
+  late final GeneratedColumn<String> state = GeneratedColumn<String>(
+    'state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fullNameMeta = const VerificationMeta(
+    'fullName',
+  );
+  @override
+  late final GeneratedColumn<String> fullName = GeneratedColumn<String>(
+    'full_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _phoneMeta = const VerificationMeta('phone');
+  @override
+  late final GeneratedColumn<String> phone = GeneratedColumn<String>(
+    'phone',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bodyMeta = const VerificationMeta('body');
+  @override
+  late final GeneratedColumn<String> body = GeneratedColumn<String>(
+    'body',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _registeredAtMeta = const VerificationMeta(
+    'registeredAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> registeredAt = GeneratedColumn<DateTime>(
+    'registered_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _saverIdMeta = const VerificationMeta(
+    'saverId',
+  );
+  @override
+  late final GeneratedColumn<String> saverId = GeneratedColumn<String>(
+    'saver_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _customerNumberMeta = const VerificationMeta(
+    'customerNumber',
+  );
+  @override
+  late final GeneratedColumn<String> customerNumber = GeneratedColumn<String>(
+    'customer_number',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _resultMeta = const VerificationMeta('result');
+  @override
+  late final GeneratedColumn<String> result = GeneratedColumn<String>(
+    'result',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _errorMeta = const VerificationMeta('error');
+  @override
+  late final GeneratedColumn<String> error = GeneratedColumn<String>(
+    'error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _photoPathMeta = const VerificationMeta(
+    'photoPath',
+  );
+  @override
+  late final GeneratedColumn<String> photoPath = GeneratedColumn<String>(
+    'photo_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _idPhotoPathMeta = const VerificationMeta(
+    'idPhotoPath',
+  );
+  @override
+  late final GeneratedColumn<String> idPhotoPath = GeneratedColumn<String>(
+    'id_photo_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _photoErrorMeta = const VerificationMeta(
+    'photoError',
+  );
+  @override
+  late final GeneratedColumn<String> photoError = GeneratedColumn<String>(
+    'photo_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _phoneVerifiedMeta = const VerificationMeta(
+    'phoneVerified',
+  );
+  @override
+  late final GeneratedColumn<bool> phoneVerified = GeneratedColumn<bool>(
+    'phone_verified',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("phone_verified" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    key,
+    state,
+    fullName,
+    phone,
+    body,
+    registeredAt,
+    saverId,
+    customerNumber,
+    result,
+    error,
+    photoPath,
+    idPhotoPath,
+    photoError,
+    phoneVerified,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'registrations';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalRegistration> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('state')) {
+      context.handle(
+        _stateMeta,
+        state.isAcceptableOrUnknown(data['state']!, _stateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stateMeta);
+    }
+    if (data.containsKey('full_name')) {
+      context.handle(
+        _fullNameMeta,
+        fullName.isAcceptableOrUnknown(data['full_name']!, _fullNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fullNameMeta);
+    }
+    if (data.containsKey('phone')) {
+      context.handle(
+        _phoneMeta,
+        phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_phoneMeta);
+    }
+    if (data.containsKey('body')) {
+      context.handle(
+        _bodyMeta,
+        body.isAcceptableOrUnknown(data['body']!, _bodyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bodyMeta);
+    }
+    if (data.containsKey('registered_at')) {
+      context.handle(
+        _registeredAtMeta,
+        registeredAt.isAcceptableOrUnknown(
+          data['registered_at']!,
+          _registeredAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_registeredAtMeta);
+    }
+    if (data.containsKey('saver_id')) {
+      context.handle(
+        _saverIdMeta,
+        saverId.isAcceptableOrUnknown(data['saver_id']!, _saverIdMeta),
+      );
+    }
+    if (data.containsKey('customer_number')) {
+      context.handle(
+        _customerNumberMeta,
+        customerNumber.isAcceptableOrUnknown(
+          data['customer_number']!,
+          _customerNumberMeta,
+        ),
+      );
+    }
+    if (data.containsKey('result')) {
+      context.handle(
+        _resultMeta,
+        result.isAcceptableOrUnknown(data['result']!, _resultMeta),
+      );
+    }
+    if (data.containsKey('error')) {
+      context.handle(
+        _errorMeta,
+        error.isAcceptableOrUnknown(data['error']!, _errorMeta),
+      );
+    }
+    if (data.containsKey('photo_path')) {
+      context.handle(
+        _photoPathMeta,
+        photoPath.isAcceptableOrUnknown(data['photo_path']!, _photoPathMeta),
+      );
+    }
+    if (data.containsKey('id_photo_path')) {
+      context.handle(
+        _idPhotoPathMeta,
+        idPhotoPath.isAcceptableOrUnknown(
+          data['id_photo_path']!,
+          _idPhotoPathMeta,
+        ),
+      );
+    }
+    if (data.containsKey('photo_error')) {
+      context.handle(
+        _photoErrorMeta,
+        photoError.isAcceptableOrUnknown(data['photo_error']!, _photoErrorMeta),
+      );
+    }
+    if (data.containsKey('phone_verified')) {
+      context.handle(
+        _phoneVerifiedMeta,
+        phoneVerified.isAcceptableOrUnknown(
+          data['phone_verified']!,
+          _phoneVerifiedMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  LocalRegistration map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalRegistration(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      state: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}state'],
+      )!,
+      fullName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}full_name'],
+      )!,
+      phone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}phone'],
+      )!,
+      body: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body'],
+      )!,
+      registeredAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}registered_at'],
+      )!,
+      saverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}saver_id'],
+      ),
+      customerNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer_number'],
+      ),
+      result: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}result'],
+      ),
+      error: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error'],
+      ),
+      photoPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}photo_path'],
+      ),
+      idPhotoPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id_photo_path'],
+      ),
+      photoError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}photo_error'],
+      ),
+      phoneVerified: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}phone_verified'],
+      )!,
+    );
+  }
+
+  @override
+  $RegistrationsTable createAlias(String alias) {
+    return $RegistrationsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalRegistration extends DataClass
+    implements Insertable<LocalRegistration> {
+  /// The idempotency key sent to the API.
+  final String key;
+  final String state;
+  final String fullName;
+  final String phone;
+
+  /// The body of POST /savers, as JSON, without the idempotency key.
+  final String body;
+  final DateTime registeredAt;
+
+  /// Once sent: the saver's id and customer number.
+  final String? saverId;
+  final String? customerNumber;
+
+  /// Once sent: the saver as the API returned them, as JSON.
+  final String? result;
+  final String? error;
+
+  /// Photos taken on this device and not uploaded yet.
+  final String? photoPath;
+  final String? idPhotoPath;
+
+  /// Why a photo was refused, if one was.
+  final String? photoError;
+  final bool phoneVerified;
+  const LocalRegistration({
+    required this.key,
+    required this.state,
+    required this.fullName,
+    required this.phone,
+    required this.body,
+    required this.registeredAt,
+    this.saverId,
+    this.customerNumber,
+    this.result,
+    this.error,
+    this.photoPath,
+    this.idPhotoPath,
+    this.photoError,
+    required this.phoneVerified,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['state'] = Variable<String>(state);
+    map['full_name'] = Variable<String>(fullName);
+    map['phone'] = Variable<String>(phone);
+    map['body'] = Variable<String>(body);
+    map['registered_at'] = Variable<DateTime>(registeredAt);
+    if (!nullToAbsent || saverId != null) {
+      map['saver_id'] = Variable<String>(saverId);
+    }
+    if (!nullToAbsent || customerNumber != null) {
+      map['customer_number'] = Variable<String>(customerNumber);
+    }
+    if (!nullToAbsent || result != null) {
+      map['result'] = Variable<String>(result);
+    }
+    if (!nullToAbsent || error != null) {
+      map['error'] = Variable<String>(error);
+    }
+    if (!nullToAbsent || photoPath != null) {
+      map['photo_path'] = Variable<String>(photoPath);
+    }
+    if (!nullToAbsent || idPhotoPath != null) {
+      map['id_photo_path'] = Variable<String>(idPhotoPath);
+    }
+    if (!nullToAbsent || photoError != null) {
+      map['photo_error'] = Variable<String>(photoError);
+    }
+    map['phone_verified'] = Variable<bool>(phoneVerified);
+    return map;
+  }
+
+  RegistrationsCompanion toCompanion(bool nullToAbsent) {
+    return RegistrationsCompanion(
+      key: Value(key),
+      state: Value(state),
+      fullName: Value(fullName),
+      phone: Value(phone),
+      body: Value(body),
+      registeredAt: Value(registeredAt),
+      saverId: saverId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(saverId),
+      customerNumber: customerNumber == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customerNumber),
+      result: result == null && nullToAbsent
+          ? const Value.absent()
+          : Value(result),
+      error: error == null && nullToAbsent
+          ? const Value.absent()
+          : Value(error),
+      photoPath: photoPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(photoPath),
+      idPhotoPath: idPhotoPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(idPhotoPath),
+      photoError: photoError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(photoError),
+      phoneVerified: Value(phoneVerified),
+    );
+  }
+
+  factory LocalRegistration.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalRegistration(
+      key: serializer.fromJson<String>(json['key']),
+      state: serializer.fromJson<String>(json['state']),
+      fullName: serializer.fromJson<String>(json['fullName']),
+      phone: serializer.fromJson<String>(json['phone']),
+      body: serializer.fromJson<String>(json['body']),
+      registeredAt: serializer.fromJson<DateTime>(json['registeredAt']),
+      saverId: serializer.fromJson<String?>(json['saverId']),
+      customerNumber: serializer.fromJson<String?>(json['customerNumber']),
+      result: serializer.fromJson<String?>(json['result']),
+      error: serializer.fromJson<String?>(json['error']),
+      photoPath: serializer.fromJson<String?>(json['photoPath']),
+      idPhotoPath: serializer.fromJson<String?>(json['idPhotoPath']),
+      photoError: serializer.fromJson<String?>(json['photoError']),
+      phoneVerified: serializer.fromJson<bool>(json['phoneVerified']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'state': serializer.toJson<String>(state),
+      'fullName': serializer.toJson<String>(fullName),
+      'phone': serializer.toJson<String>(phone),
+      'body': serializer.toJson<String>(body),
+      'registeredAt': serializer.toJson<DateTime>(registeredAt),
+      'saverId': serializer.toJson<String?>(saverId),
+      'customerNumber': serializer.toJson<String?>(customerNumber),
+      'result': serializer.toJson<String?>(result),
+      'error': serializer.toJson<String?>(error),
+      'photoPath': serializer.toJson<String?>(photoPath),
+      'idPhotoPath': serializer.toJson<String?>(idPhotoPath),
+      'photoError': serializer.toJson<String?>(photoError),
+      'phoneVerified': serializer.toJson<bool>(phoneVerified),
+    };
+  }
+
+  LocalRegistration copyWith({
+    String? key,
+    String? state,
+    String? fullName,
+    String? phone,
+    String? body,
+    DateTime? registeredAt,
+    Value<String?> saverId = const Value.absent(),
+    Value<String?> customerNumber = const Value.absent(),
+    Value<String?> result = const Value.absent(),
+    Value<String?> error = const Value.absent(),
+    Value<String?> photoPath = const Value.absent(),
+    Value<String?> idPhotoPath = const Value.absent(),
+    Value<String?> photoError = const Value.absent(),
+    bool? phoneVerified,
+  }) => LocalRegistration(
+    key: key ?? this.key,
+    state: state ?? this.state,
+    fullName: fullName ?? this.fullName,
+    phone: phone ?? this.phone,
+    body: body ?? this.body,
+    registeredAt: registeredAt ?? this.registeredAt,
+    saverId: saverId.present ? saverId.value : this.saverId,
+    customerNumber: customerNumber.present
+        ? customerNumber.value
+        : this.customerNumber,
+    result: result.present ? result.value : this.result,
+    error: error.present ? error.value : this.error,
+    photoPath: photoPath.present ? photoPath.value : this.photoPath,
+    idPhotoPath: idPhotoPath.present ? idPhotoPath.value : this.idPhotoPath,
+    photoError: photoError.present ? photoError.value : this.photoError,
+    phoneVerified: phoneVerified ?? this.phoneVerified,
+  );
+  LocalRegistration copyWithCompanion(RegistrationsCompanion data) {
+    return LocalRegistration(
+      key: data.key.present ? data.key.value : this.key,
+      state: data.state.present ? data.state.value : this.state,
+      fullName: data.fullName.present ? data.fullName.value : this.fullName,
+      phone: data.phone.present ? data.phone.value : this.phone,
+      body: data.body.present ? data.body.value : this.body,
+      registeredAt: data.registeredAt.present
+          ? data.registeredAt.value
+          : this.registeredAt,
+      saverId: data.saverId.present ? data.saverId.value : this.saverId,
+      customerNumber: data.customerNumber.present
+          ? data.customerNumber.value
+          : this.customerNumber,
+      result: data.result.present ? data.result.value : this.result,
+      error: data.error.present ? data.error.value : this.error,
+      photoPath: data.photoPath.present ? data.photoPath.value : this.photoPath,
+      idPhotoPath: data.idPhotoPath.present
+          ? data.idPhotoPath.value
+          : this.idPhotoPath,
+      photoError: data.photoError.present
+          ? data.photoError.value
+          : this.photoError,
+      phoneVerified: data.phoneVerified.present
+          ? data.phoneVerified.value
+          : this.phoneVerified,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalRegistration(')
+          ..write('key: $key, ')
+          ..write('state: $state, ')
+          ..write('fullName: $fullName, ')
+          ..write('phone: $phone, ')
+          ..write('body: $body, ')
+          ..write('registeredAt: $registeredAt, ')
+          ..write('saverId: $saverId, ')
+          ..write('customerNumber: $customerNumber, ')
+          ..write('result: $result, ')
+          ..write('error: $error, ')
+          ..write('photoPath: $photoPath, ')
+          ..write('idPhotoPath: $idPhotoPath, ')
+          ..write('photoError: $photoError, ')
+          ..write('phoneVerified: $phoneVerified')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    key,
+    state,
+    fullName,
+    phone,
+    body,
+    registeredAt,
+    saverId,
+    customerNumber,
+    result,
+    error,
+    photoPath,
+    idPhotoPath,
+    photoError,
+    phoneVerified,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalRegistration &&
+          other.key == this.key &&
+          other.state == this.state &&
+          other.fullName == this.fullName &&
+          other.phone == this.phone &&
+          other.body == this.body &&
+          other.registeredAt == this.registeredAt &&
+          other.saverId == this.saverId &&
+          other.customerNumber == this.customerNumber &&
+          other.result == this.result &&
+          other.error == this.error &&
+          other.photoPath == this.photoPath &&
+          other.idPhotoPath == this.idPhotoPath &&
+          other.photoError == this.photoError &&
+          other.phoneVerified == this.phoneVerified);
+}
+
+class RegistrationsCompanion extends UpdateCompanion<LocalRegistration> {
+  final Value<String> key;
+  final Value<String> state;
+  final Value<String> fullName;
+  final Value<String> phone;
+  final Value<String> body;
+  final Value<DateTime> registeredAt;
+  final Value<String?> saverId;
+  final Value<String?> customerNumber;
+  final Value<String?> result;
+  final Value<String?> error;
+  final Value<String?> photoPath;
+  final Value<String?> idPhotoPath;
+  final Value<String?> photoError;
+  final Value<bool> phoneVerified;
+  final Value<int> rowid;
+  const RegistrationsCompanion({
+    this.key = const Value.absent(),
+    this.state = const Value.absent(),
+    this.fullName = const Value.absent(),
+    this.phone = const Value.absent(),
+    this.body = const Value.absent(),
+    this.registeredAt = const Value.absent(),
+    this.saverId = const Value.absent(),
+    this.customerNumber = const Value.absent(),
+    this.result = const Value.absent(),
+    this.error = const Value.absent(),
+    this.photoPath = const Value.absent(),
+    this.idPhotoPath = const Value.absent(),
+    this.photoError = const Value.absent(),
+    this.phoneVerified = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RegistrationsCompanion.insert({
+    required String key,
+    required String state,
+    required String fullName,
+    required String phone,
+    required String body,
+    required DateTime registeredAt,
+    this.saverId = const Value.absent(),
+    this.customerNumber = const Value.absent(),
+    this.result = const Value.absent(),
+    this.error = const Value.absent(),
+    this.photoPath = const Value.absent(),
+    this.idPhotoPath = const Value.absent(),
+    this.photoError = const Value.absent(),
+    this.phoneVerified = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       state = Value(state),
+       fullName = Value(fullName),
+       phone = Value(phone),
+       body = Value(body),
+       registeredAt = Value(registeredAt);
+  static Insertable<LocalRegistration> custom({
+    Expression<String>? key,
+    Expression<String>? state,
+    Expression<String>? fullName,
+    Expression<String>? phone,
+    Expression<String>? body,
+    Expression<DateTime>? registeredAt,
+    Expression<String>? saverId,
+    Expression<String>? customerNumber,
+    Expression<String>? result,
+    Expression<String>? error,
+    Expression<String>? photoPath,
+    Expression<String>? idPhotoPath,
+    Expression<String>? photoError,
+    Expression<bool>? phoneVerified,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (state != null) 'state': state,
+      if (fullName != null) 'full_name': fullName,
+      if (phone != null) 'phone': phone,
+      if (body != null) 'body': body,
+      if (registeredAt != null) 'registered_at': registeredAt,
+      if (saverId != null) 'saver_id': saverId,
+      if (customerNumber != null) 'customer_number': customerNumber,
+      if (result != null) 'result': result,
+      if (error != null) 'error': error,
+      if (photoPath != null) 'photo_path': photoPath,
+      if (idPhotoPath != null) 'id_photo_path': idPhotoPath,
+      if (photoError != null) 'photo_error': photoError,
+      if (phoneVerified != null) 'phone_verified': phoneVerified,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RegistrationsCompanion copyWith({
+    Value<String>? key,
+    Value<String>? state,
+    Value<String>? fullName,
+    Value<String>? phone,
+    Value<String>? body,
+    Value<DateTime>? registeredAt,
+    Value<String?>? saverId,
+    Value<String?>? customerNumber,
+    Value<String?>? result,
+    Value<String?>? error,
+    Value<String?>? photoPath,
+    Value<String?>? idPhotoPath,
+    Value<String?>? photoError,
+    Value<bool>? phoneVerified,
+    Value<int>? rowid,
+  }) {
+    return RegistrationsCompanion(
+      key: key ?? this.key,
+      state: state ?? this.state,
+      fullName: fullName ?? this.fullName,
+      phone: phone ?? this.phone,
+      body: body ?? this.body,
+      registeredAt: registeredAt ?? this.registeredAt,
+      saverId: saverId ?? this.saverId,
+      customerNumber: customerNumber ?? this.customerNumber,
+      result: result ?? this.result,
+      error: error ?? this.error,
+      photoPath: photoPath ?? this.photoPath,
+      idPhotoPath: idPhotoPath ?? this.idPhotoPath,
+      photoError: photoError ?? this.photoError,
+      phoneVerified: phoneVerified ?? this.phoneVerified,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (state.present) {
+      map['state'] = Variable<String>(state.value);
+    }
+    if (fullName.present) {
+      map['full_name'] = Variable<String>(fullName.value);
+    }
+    if (phone.present) {
+      map['phone'] = Variable<String>(phone.value);
+    }
+    if (body.present) {
+      map['body'] = Variable<String>(body.value);
+    }
+    if (registeredAt.present) {
+      map['registered_at'] = Variable<DateTime>(registeredAt.value);
+    }
+    if (saverId.present) {
+      map['saver_id'] = Variable<String>(saverId.value);
+    }
+    if (customerNumber.present) {
+      map['customer_number'] = Variable<String>(customerNumber.value);
+    }
+    if (result.present) {
+      map['result'] = Variable<String>(result.value);
+    }
+    if (error.present) {
+      map['error'] = Variable<String>(error.value);
+    }
+    if (photoPath.present) {
+      map['photo_path'] = Variable<String>(photoPath.value);
+    }
+    if (idPhotoPath.present) {
+      map['id_photo_path'] = Variable<String>(idPhotoPath.value);
+    }
+    if (photoError.present) {
+      map['photo_error'] = Variable<String>(photoError.value);
+    }
+    if (phoneVerified.present) {
+      map['phone_verified'] = Variable<bool>(phoneVerified.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RegistrationsCompanion(')
+          ..write('key: $key, ')
+          ..write('state: $state, ')
+          ..write('fullName: $fullName, ')
+          ..write('phone: $phone, ')
+          ..write('body: $body, ')
+          ..write('registeredAt: $registeredAt, ')
+          ..write('saverId: $saverId, ')
+          ..write('customerNumber: $customerNumber, ')
+          ..write('result: $result, ')
+          ..write('error: $error, ')
+          ..write('photoPath: $photoPath, ')
+          ..write('idPhotoPath: $idPhotoPath, ')
+          ..write('photoError: $photoError, ')
+          ..write('phoneVerified: $phoneVerified, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $KeyValuesTable extends KeyValues
     with TableInfo<$KeyValuesTable, KeyValue> {
   @override
@@ -2348,6 +3185,7 @@ abstract class _$LocalDb extends GeneratedDatabase {
   late final $SaverAccountsTable saverAccounts = $SaverAccountsTable(this);
   late final $CurrenciesTable currencies = $CurrenciesTable(this);
   late final $CollectionsTable collections = $CollectionsTable(this);
+  late final $RegistrationsTable registrations = $RegistrationsTable(this);
   late final $KeyValuesTable keyValues = $KeyValuesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -2358,6 +3196,7 @@ abstract class _$LocalDb extends GeneratedDatabase {
     saverAccounts,
     currencies,
     collections,
+    registrations,
     keyValues,
   ];
 }
@@ -3451,6 +4290,396 @@ typedef $$CollectionsTableProcessedTableManager =
       LocalCollection,
       PrefetchHooks Function()
     >;
+typedef $$RegistrationsTableCreateCompanionBuilder =
+    RegistrationsCompanion Function({
+      required String key,
+      required String state,
+      required String fullName,
+      required String phone,
+      required String body,
+      required DateTime registeredAt,
+      Value<String?> saverId,
+      Value<String?> customerNumber,
+      Value<String?> result,
+      Value<String?> error,
+      Value<String?> photoPath,
+      Value<String?> idPhotoPath,
+      Value<String?> photoError,
+      Value<bool> phoneVerified,
+      Value<int> rowid,
+    });
+typedef $$RegistrationsTableUpdateCompanionBuilder =
+    RegistrationsCompanion Function({
+      Value<String> key,
+      Value<String> state,
+      Value<String> fullName,
+      Value<String> phone,
+      Value<String> body,
+      Value<DateTime> registeredAt,
+      Value<String?> saverId,
+      Value<String?> customerNumber,
+      Value<String?> result,
+      Value<String?> error,
+      Value<String?> photoPath,
+      Value<String?> idPhotoPath,
+      Value<String?> photoError,
+      Value<bool> phoneVerified,
+      Value<int> rowid,
+    });
+
+class $$RegistrationsTableFilterComposer
+    extends Composer<_$LocalDb, $RegistrationsTable> {
+  $$RegistrationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fullName => $composableBuilder(
+    column: $table.fullName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get phone => $composableBuilder(
+    column: $table.phone,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get registeredAt => $composableBuilder(
+    column: $table.registeredAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get saverId => $composableBuilder(
+    column: $table.saverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customerNumber => $composableBuilder(
+    column: $table.customerNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get result => $composableBuilder(
+    column: $table.result,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get error => $composableBuilder(
+    column: $table.error,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get photoPath => $composableBuilder(
+    column: $table.photoPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get idPhotoPath => $composableBuilder(
+    column: $table.idPhotoPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get photoError => $composableBuilder(
+    column: $table.photoError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get phoneVerified => $composableBuilder(
+    column: $table.phoneVerified,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RegistrationsTableOrderingComposer
+    extends Composer<_$LocalDb, $RegistrationsTable> {
+  $$RegistrationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fullName => $composableBuilder(
+    column: $table.fullName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get phone => $composableBuilder(
+    column: $table.phone,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get registeredAt => $composableBuilder(
+    column: $table.registeredAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get saverId => $composableBuilder(
+    column: $table.saverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get customerNumber => $composableBuilder(
+    column: $table.customerNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get result => $composableBuilder(
+    column: $table.result,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get error => $composableBuilder(
+    column: $table.error,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get photoPath => $composableBuilder(
+    column: $table.photoPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get idPhotoPath => $composableBuilder(
+    column: $table.idPhotoPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get photoError => $composableBuilder(
+    column: $table.photoError,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get phoneVerified => $composableBuilder(
+    column: $table.phoneVerified,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RegistrationsTableAnnotationComposer
+    extends Composer<_$LocalDb, $RegistrationsTable> {
+  $$RegistrationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get state =>
+      $composableBuilder(column: $table.state, builder: (column) => column);
+
+  GeneratedColumn<String> get fullName =>
+      $composableBuilder(column: $table.fullName, builder: (column) => column);
+
+  GeneratedColumn<String> get phone =>
+      $composableBuilder(column: $table.phone, builder: (column) => column);
+
+  GeneratedColumn<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get registeredAt => $composableBuilder(
+    column: $table.registeredAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get saverId =>
+      $composableBuilder(column: $table.saverId, builder: (column) => column);
+
+  GeneratedColumn<String> get customerNumber => $composableBuilder(
+    column: $table.customerNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get result =>
+      $composableBuilder(column: $table.result, builder: (column) => column);
+
+  GeneratedColumn<String> get error =>
+      $composableBuilder(column: $table.error, builder: (column) => column);
+
+  GeneratedColumn<String> get photoPath =>
+      $composableBuilder(column: $table.photoPath, builder: (column) => column);
+
+  GeneratedColumn<String> get idPhotoPath => $composableBuilder(
+    column: $table.idPhotoPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get photoError => $composableBuilder(
+    column: $table.photoError,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get phoneVerified => $composableBuilder(
+    column: $table.phoneVerified,
+    builder: (column) => column,
+  );
+}
+
+class $$RegistrationsTableTableManager
+    extends
+        RootTableManager<
+          _$LocalDb,
+          $RegistrationsTable,
+          LocalRegistration,
+          $$RegistrationsTableFilterComposer,
+          $$RegistrationsTableOrderingComposer,
+          $$RegistrationsTableAnnotationComposer,
+          $$RegistrationsTableCreateCompanionBuilder,
+          $$RegistrationsTableUpdateCompanionBuilder,
+          (
+            LocalRegistration,
+            BaseReferences<_$LocalDb, $RegistrationsTable, LocalRegistration>,
+          ),
+          LocalRegistration,
+          PrefetchHooks Function()
+        > {
+  $$RegistrationsTableTableManager(_$LocalDb db, $RegistrationsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RegistrationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RegistrationsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RegistrationsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> key = const Value.absent(),
+                Value<String> state = const Value.absent(),
+                Value<String> fullName = const Value.absent(),
+                Value<String> phone = const Value.absent(),
+                Value<String> body = const Value.absent(),
+                Value<DateTime> registeredAt = const Value.absent(),
+                Value<String?> saverId = const Value.absent(),
+                Value<String?> customerNumber = const Value.absent(),
+                Value<String?> result = const Value.absent(),
+                Value<String?> error = const Value.absent(),
+                Value<String?> photoPath = const Value.absent(),
+                Value<String?> idPhotoPath = const Value.absent(),
+                Value<String?> photoError = const Value.absent(),
+                Value<bool> phoneVerified = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RegistrationsCompanion(
+                key: key,
+                state: state,
+                fullName: fullName,
+                phone: phone,
+                body: body,
+                registeredAt: registeredAt,
+                saverId: saverId,
+                customerNumber: customerNumber,
+                result: result,
+                error: error,
+                photoPath: photoPath,
+                idPhotoPath: idPhotoPath,
+                photoError: photoError,
+                phoneVerified: phoneVerified,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String state,
+                required String fullName,
+                required String phone,
+                required String body,
+                required DateTime registeredAt,
+                Value<String?> saverId = const Value.absent(),
+                Value<String?> customerNumber = const Value.absent(),
+                Value<String?> result = const Value.absent(),
+                Value<String?> error = const Value.absent(),
+                Value<String?> photoPath = const Value.absent(),
+                Value<String?> idPhotoPath = const Value.absent(),
+                Value<String?> photoError = const Value.absent(),
+                Value<bool> phoneVerified = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RegistrationsCompanion.insert(
+                key: key,
+                state: state,
+                fullName: fullName,
+                phone: phone,
+                body: body,
+                registeredAt: registeredAt,
+                saverId: saverId,
+                customerNumber: customerNumber,
+                result: result,
+                error: error,
+                photoPath: photoPath,
+                idPhotoPath: idPhotoPath,
+                photoError: photoError,
+                phoneVerified: phoneVerified,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RegistrationsTable, LocalRegistration>(table),
+                  BaseReferences<
+                    _$LocalDb,
+                    $RegistrationsTable,
+                    LocalRegistration
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RegistrationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LocalDb,
+      $RegistrationsTable,
+      LocalRegistration,
+      $$RegistrationsTableFilterComposer,
+      $$RegistrationsTableOrderingComposer,
+      $$RegistrationsTableAnnotationComposer,
+      $$RegistrationsTableCreateCompanionBuilder,
+      $$RegistrationsTableUpdateCompanionBuilder,
+      (
+        LocalRegistration,
+        BaseReferences<_$LocalDb, $RegistrationsTable, LocalRegistration>,
+      ),
+      LocalRegistration,
+      PrefetchHooks Function()
+    >;
 typedef $$KeyValuesTableCreateCompanionBuilder = KeyValuesCompanion Function({
   required String key,
   required String value,
@@ -3597,6 +4826,8 @@ class $LocalDbManager {
       $$CurrenciesTableTableManager(_db, _db.currencies);
   $$CollectionsTableTableManager get collections =>
       $$CollectionsTableTableManager(_db, _db.collections);
+  $$RegistrationsTableTableManager get registrations =>
+      $$RegistrationsTableTableManager(_db, _db.registrations);
   $$KeyValuesTableTableManager get keyValues =>
       $$KeyValuesTableTableManager(_db, _db.keyValues);
 }

@@ -4,6 +4,8 @@
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>LUAW records where each collection and registration takes place.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>LUAW takes a photo of new savers and of their national ID card.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

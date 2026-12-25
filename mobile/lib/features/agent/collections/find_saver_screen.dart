@@ -103,7 +103,8 @@ class _SaverTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final details = [
-      saver.customerNumber,
+      saver.customerNumber ??
+          (isLocalId(saver.id) ? 'New, not sent yet' : null),
       saver.phone,
       saver.area,
     ].whereType<String>().join(' · ');

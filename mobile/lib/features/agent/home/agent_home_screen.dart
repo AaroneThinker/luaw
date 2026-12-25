@@ -11,9 +11,11 @@ import '../../../core/utils/format.dart';
 import '../../../core/utils/money.dart';
 import '../collections/collections_repo.dart';
 import '../collections/field_sync.dart';
+import '../registrations/register_saver_screen.dart' show registrationStatus;
+import '../registrations/registrations_repo.dart';
 
-/// The field Admin's home: today's collections, what is waiting to be
-/// sent, and the button to record the next one.
+/// The field Admin's home: today's collections and registrations, what is
+/// waiting to be sent, and the button to record the next collection.
 class AgentHomeScreen extends ConsumerStatefulWidget {
   const AgentHomeScreen({super.key});
 
@@ -42,6 +44,12 @@ class _AgentHomeScreenState extends ConsumerState<AgentHomeScreen> {
     final rows = today.value ?? const <LocalCollection>[];
     final waiting = rows
         .where((c) => c.state == CollectionState.waiting)
+        .length;
+    final registrations =
+        ref.watch(recentRegistrationsProvider).value ??
+        const <LocalRegistration>[];
+    final registrationsWaiting = registrations
+        .where((r) => r.state == RegistrationState.waiting)
         .length;
 
     return Scaffold(
@@ -76,15 +84,28 @@ class _AgentHomeScreenState extends ConsumerState<AgentHomeScreen> {
             ),
             const SizedBox(height: 12),
             _SaverListStatus(sync: sync),
-            if (waiting > 0) ...[
+            if (waiting > 0 || registrationsWaiting > 0) ...[
               const SizedBox(height: 12),
-              _WaitingBanner(count: waiting, busy: sync.busy),
+              _WaitingBanner(
+                collections: waiting,
+                registrations: registrationsWaiting,
+                busy: sync.busy,
+              ),
             ],
             const SizedBox(height: 16),
             _Totals(
               rows: rows,
               currencies: currencies,
               now: ref.watch(clockProvider)(),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.person_add_alt_outlined),
+                title: const Text('Register a saver'),
+                subtitle: const Text('Works without signal'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.go('/agent/register'),
+              ),
             ),
             Card(
               child: ListTile(
@@ -95,6 +116,16 @@ class _AgentHomeScreenState extends ConsumerState<AgentHomeScreen> {
                 onTap: () => context.go('/agent/cash'),
               ),
             ),
+            if (registrations.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text('New savers', style: Theme.of(context).textTheme.titleSmall),
+              for (final r in registrations) _RegistrationTile(r),
+              const SizedBox(height: 8),
+              Text(
+                'Collections',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ],
             const SizedBox(height: 8),
             if (today.isLoading && rows.isEmpty)
               const Center(child: CircularProgressIndicator())
@@ -162,9 +193,14 @@ class _SaverListStatus extends ConsumerWidget {
 }
 
 class _WaitingBanner extends ConsumerWidget {
-  const _WaitingBanner({required this.count, required this.busy});
+  const _WaitingBanner({
+    required this.collections,
+    required this.registrations,
+    required this.busy,
+  });
 
-  final int count;
+  final int collections;
+  final int registrations;
   final bool busy;
 
   @override
@@ -183,9 +219,7 @@ class _WaitingBanner extends ConsumerWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                count == 1
-                    ? '1 collection is waiting to be sent'
-                    : '${formatNumber(count)} collections are waiting to be sent',
+                waitingText(collections, registrations),
                 style: TextStyle(color: scheme.onTertiaryContainer),
               ),
             ),
@@ -291,6 +325,49 @@ class _CollectionTile extends StatelessWidget {
           style: Theme.of(context).textTheme.titleMedium,
         ),
         onTap: () => context.go('/agent/receipts/${c.key}'),
+      ),
+    );
+  }
+}
+
+/// "2 collections and 1 registration are waiting to be sent".
+String waitingText(int collections, int registrations) {
+  String count(int n, String one) =>
+      n == 1 ? '1 $one' : '${formatNumber(n)} ${one}s';
+  final parts = [
+    if (collections > 0) count(collections, 'collection'),
+    if (registrations > 0) count(registrations, 'registration'),
+  ];
+  final verb = collections + registrations == 1 ? 'is' : 'are';
+  return '${parts.join(' and ')} $verb waiting to be sent';
+}
+
+class _RegistrationTile extends StatelessWidget {
+  const _RegistrationTile(this.r);
+
+  final LocalRegistration r;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (IconData icon, Color color) = switch (r.state) {
+      RegistrationState.waiting => (
+        Icons.cloud_upload_outlined,
+        scheme.tertiary,
+      ),
+      RegistrationState.refused => (Icons.error_outline, scheme.error),
+      _ => (Icons.how_to_reg_outlined, scheme.primary),
+    };
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: ListTile(
+        leading: Icon(icon, color: color),
+        title: Text(r.fullName),
+        subtitle: Text(
+          '${formatTime(r.registeredAt)} · ${registrationStatus(r)}',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.go('/agent/registrations/${r.key}'),
       ),
     );
   }

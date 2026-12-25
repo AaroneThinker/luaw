@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../registrations/registrations_repo.dart';
 import '../savers/saver_directory.dart';
 import 'collections_repo.dart';
 
@@ -37,9 +38,10 @@ class FieldSyncState {
   );
 }
 
-/// Keeps the field Admin's phone up to date: sends waiting collections and
-/// downloads changes to the saver list. Runs when the home screen opens, on
-/// pull to refresh, and every minute while collections are waiting.
+/// Keeps the field Admin's phone up to date: sends waiting registrations,
+/// collections and saver photos, and downloads changes to the saver list.
+/// Runs when the home screen opens, on pull to refresh, and every minute
+/// while anything is waiting.
 class FieldSync extends Notifier<FieldSyncState> {
   static const retryEvery = Duration(minutes: 1);
   Timer? _timer;
@@ -64,18 +66,23 @@ class FieldSync extends Notifier<FieldSyncState> {
   void startTimer() {
     _timer ??= Timer.periodic(retryEvery, (_) async {
       final repo = ref.read(collectionsRepoProvider);
-      if (await repo.waitingCount() > 0) await repo.sendWaiting();
+      final registrations = ref.read(registrationsRepoProvider);
+      if (await repo.waitingCount() > 0 || await registrations.hasWork()) {
+        await repo.sendWaiting();
+        await registrations.uploadPhotos();
+      }
     });
   }
 
-  /// Sends waiting collections first (they matter most), then refreshes
-  /// the saver list.
+  /// Sends what is waiting first (it matters most), then refreshes the
+  /// saver list.
   Future<void> refresh() async {
     if (state.busy) return;
     state = state.copyWith(busy: true, problem: state.problem);
     String? problem;
     try {
       await ref.read(collectionsRepoProvider).sendWaiting();
+      await ref.read(registrationsRepoProvider).uploadPhotos();
       await ref.read(saverDirectoryProvider).refresh();
     } on DioException catch (e) {
       problem = apiErrorMessage(e, fallback: "Couldn't update the saver list.");

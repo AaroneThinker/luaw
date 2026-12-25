@@ -76,6 +76,123 @@ class SaverDirectory {
     return value == null ? null : DateTime.parse(value).toLocal();
   }
 
+  /// Puts a saver registered on this device in the list straight away, so
+  /// cash can be collected before the server has numbered them. Each
+  /// currency gets a stand-in account.
+  Future<void> addStandIn({
+    required String key,
+    required String fullName,
+    required String phone,
+    String? area,
+    required List<String> currencies,
+  }) => _db.transaction(() async {
+    final id = localSaverId(key);
+    await _db
+        .into(_db.savers)
+        .insertOnConflictUpdate(
+          SaversCompanion.insert(
+            id: id,
+            status: 'ACTIVE',
+            fullName: fullName,
+            phone: Value(phone),
+            area: Value(area),
+            registrationKey: Value(key),
+            searchText: searchTextFor({
+              'fullName': fullName,
+              'phone': phone,
+              'accounts': const [],
+            }),
+          ),
+        );
+    for (final c in currencies) {
+      await _db
+          .into(_db.saverAccounts)
+          .insertOnConflictUpdate(
+            SaverAccountsCompanion.insert(
+              id: localAccountId(key, c),
+              saverId: id,
+              accountNumber: newAccountLabel(c),
+              currency: c,
+              status: 'ACTIVE',
+            ),
+          );
+    }
+  });
+
+  /// Takes a stand-in off the list (its registration was refused).
+  Future<void> removeStandIn(String key) => _db.transaction(() async {
+    final id = localSaverId(key);
+    await (_db.delete(
+      _db.saverAccounts,
+    )..where((a) => a.saverId.equals(id))).go();
+    await (_db.delete(_db.savers)..where((s) => s.id.equals(id))).go();
+  });
+
+  /// The server has the saver registered under [key]: [saver] replaces the
+  /// stand-in, and collections taken meanwhile move to the real accounts.
+  Future<void> adopt(String key, Map<String, dynamic> saver) => _save([
+    {...saver, 'registrationKey': key},
+  ]);
+
+  /// A saver already on the phone with this phone number (+256...).
+  Future<LocalSaver?> byPhone(String phone) =>
+      (_db.select(_db.savers)
+            ..where((s) => s.phone.equals(phone))
+            ..limit(1))
+          .getSingleOrNull();
+
+  /// Moves everything from the stand-in for [key] to the real saver [id].
+  Future<void> _replaceStandIn(
+    String key,
+    String id,
+    String? customerNumber,
+    List<Map<String, dynamic>> accounts,
+  ) async {
+    final standIn = localSaverId(key);
+    for (final a in accounts) {
+      await (_db.update(_db.collections)..where(
+            (c) => c.accountId.equals(
+              localAccountId(key, a['currency'] as String),
+            ),
+          ))
+          .write(
+            CollectionsCompanion(
+              accountId: Value(a['id'] as String),
+              accountNumber: Value(a['accountNumber'] as String),
+            ),
+          );
+    }
+    await (_db.update(
+      _db.collections,
+    )..where((c) => c.saverId.equals(standIn))).write(
+      CollectionsCompanion(
+        saverId: Value(id),
+        customerNumber: Value(customerNumber),
+      ),
+    );
+    await (_db.update(_db.registrations)..where(
+          (r) => r.key.equals(key) & r.state.equals(RegistrationState.waiting),
+        ))
+        .write(
+          RegistrationsCompanion(
+            state: const Value(RegistrationState.sent),
+            error: const Value(null),
+          ),
+        );
+    await (_db.update(
+      _db.registrations,
+    )..where((r) => r.key.equals(key))).write(
+      RegistrationsCompanion(
+        saverId: Value(id),
+        customerNumber: Value(customerNumber),
+      ),
+    );
+    await (_db.delete(
+      _db.saverAccounts,
+    )..where((a) => a.saverId.equals(standIn))).go();
+    await (_db.delete(_db.savers)..where((s) => s.id.equals(standIn))).go();
+  }
+
   Future<void> _save(List<Map<String, dynamic>> items) =>
       _db.transaction(() async {
         for (final s in items) {
@@ -113,6 +230,15 @@ class SaverDirectory {
                     status: a['status'] as String,
                   ),
                 );
+          }
+          final key = s['registrationKey'] as String?;
+          if (key != null) {
+            await _replaceStandIn(
+              key,
+              id,
+              s['customerNumber'] as String?,
+              accounts,
+            );
           }
         }
       });
@@ -177,6 +303,22 @@ class SaverDirectory {
     return row.read(n) ?? 0;
   }
 }
+
+const _localPrefix = 'local_';
+
+/// The stand-in for a saver registered on this device and not numbered by
+/// the server yet.
+String localSaverId(String key) => '$_localPrefix$key';
+String localAccountId(String key, String currency) =>
+    '$_localPrefix${key}_$currency';
+bool isLocalId(String id) => id.startsWith(_localPrefix);
+
+/// The registration key behind a stand-in saver or account id.
+String registrationKeyOf(String localId) =>
+    localId.substring(_localPrefix.length, _localPrefix.length + 36);
+
+/// What a stand-in account shows instead of a number.
+String newAccountLabel(String currency) => 'New $currency account';
 
 /// What the search box matches for one saver.
 String searchTextFor(Map<String, dynamic> s) {

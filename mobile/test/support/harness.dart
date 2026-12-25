@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:luaw/core/auth/models.dart';
 import 'package:luaw/core/auth/session.dart';
 import 'package:luaw/core/location/location.dart';
+import 'package:luaw/core/photos/photo_taker.dart';
 import 'package:luaw/core/storage/local_db.dart';
 import 'package:luaw/core/storage/secure_store.dart';
 
@@ -16,6 +17,27 @@ class FakeLocation implements LocationService {
 
   @override
   Future<GeoPoint?> current() async => point;
+}
+
+/// A camera that "takes" the paths queued in [next], and remembers what
+/// was discarded. Paths need not exist unless they are uploaded.
+class FakePhotos implements PhotoTaker {
+  final next = <String>[];
+  final taken = <String>[];
+  final discarded = <String>[];
+
+  @override
+  Future<String?> take(String name) async {
+    if (next.isEmpty) return null;
+    final path = next.removeAt(0);
+    taken.add(name);
+    return path;
+  }
+
+  @override
+  Future<void> discard(String? path) async {
+    if (path != null) discarded.add(path);
+  }
 }
 
 /// The time the tests run at: 25 Dec 2026, 10:30 on the phone.
@@ -39,6 +61,7 @@ class Fakes {
   final MemorySecureStore store;
   final LocalDb db;
   final location = FakeLocation();
+  final photos = FakePhotos();
   DateTime now = testNow;
 
   List<Override> get overrides => [
@@ -47,6 +70,7 @@ class Fakes {
     localDbProvider.overrideWithValue(db),
     locationProvider.overrideWithValue(location),
     clockProvider.overrideWithValue(() => now),
+    photoTakerProvider.overrideWithValue(photos),
   ];
 }
 

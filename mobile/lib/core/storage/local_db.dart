@@ -90,6 +90,54 @@ class Collections extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// Where a saver registration stands on this device.
+abstract final class RegistrationState {
+  /// Saved here; not on the server yet.
+  static const waiting = 'waiting';
+
+  /// On the server: [LocalRegistration.saverId] is the saver.
+  static const sent = 'sent';
+
+  /// The server refused it during a sync; [LocalRegistration.error] says why.
+  static const refused = 'refused';
+}
+
+/// Savers registered in the field on this device. Like collections, saved
+/// before they are sent. Until the server numbers the saver, a stand-in
+/// saver with the same key is in [Savers], so cash can be collected at once.
+@DataClassName('LocalRegistration')
+class Registrations extends Table {
+  /// The idempotency key sent to the API.
+  TextColumn get key => text()();
+  TextColumn get state => text()();
+  TextColumn get fullName => text()();
+  TextColumn get phone => text()();
+
+  /// The body of POST /savers, as JSON, without the idempotency key.
+  TextColumn get body => text()();
+  DateTimeColumn get registeredAt => dateTime()();
+
+  /// Once sent: the saver's id and customer number.
+  TextColumn get saverId => text().nullable()();
+  TextColumn get customerNumber => text().nullable()();
+
+  /// Once sent: the saver as the API returned them, as JSON.
+  TextColumn get result => text().nullable()();
+  TextColumn get error => text().nullable()();
+
+  /// Photos taken on this device and not uploaded yet.
+  TextColumn get photoPath => text().nullable()();
+  TextColumn get idPhotoPath => text().nullable()();
+
+  /// Why a photo was refused, if one was.
+  TextColumn get photoError => text().nullable()();
+  BoolColumn get phoneVerified =>
+      boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
 /// Small settings, such as when the saver list was last downloaded.
 class KeyValues extends Table {
   TextColumn get key => text()();
@@ -100,14 +148,29 @@ class KeyValues extends Table {
 }
 
 @DriftDatabase(
-  tables: [Savers, SaverAccounts, Currencies, Collections, KeyValues],
+  tables: [
+    Savers,
+    SaverAccounts,
+    Currencies,
+    Collections,
+    Registrations,
+    KeyValues,
+  ],
 )
 class LocalDb extends _$LocalDb {
   LocalDb([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'luaw'));
 
+  /// 2: field registrations.
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) await m.createTable(registrations);
+    },
+  );
 
   Future<String?> readValue(String key) async {
     final row = await (select(
