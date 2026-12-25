@@ -225,12 +225,21 @@ export const useCollectionMap = (filters: ReportFilters) =>
 export const useSavingsAt = (date: string) =>
   useReport<SavingsTotals>('savings-totals', { date });
 
-export function useStatement(accountId: string, month: string) {
+/** Staff read any account's statement; a saver reads their own under /me. */
+const statementPath = (accountId: string, mine: boolean) =>
+  `/reports${mine ? '/me' : ''}/accounts/${accountId}/statement`;
+
+export function useStatement(accountId: string, month: string, mine = false) {
   return useQuery({
-    queryKey: [...KEY, 'statement', accountId, month || 'now'],
+    queryKey: [
+      ...(mine ? ['my'] : KEY),
+      'statement',
+      accountId,
+      month || 'now',
+    ],
     queryFn: async () =>
       (
-        await api.get<Statement>(`/reports/accounts/${accountId}/statement`, {
+        await api.get<Statement>(statementPath(accountId, mine), {
           params: params({ month }),
         })
       ).data,
@@ -246,11 +255,12 @@ export async function downloadStatementPdf(
   accountId: string,
   month: string,
   filename: string,
+  mine = false,
 ) {
   let blob: Blob;
   try {
     blob = (
-      await api.get<Blob>(`/reports/accounts/${accountId}/statement/pdf`, {
+      await api.get<Blob>(`${statementPath(accountId, mine)}/pdf`, {
         params: params({ month }),
         responseType: 'blob',
       })

@@ -1,4 +1,4 @@
-import { createBrowserRouter, Outlet } from 'react-router';
+import { createBrowserRouter } from 'react-router';
 import { AuditLogPage } from '@/features/admin/audit-log/AuditLogPage';
 import { ApprovalsPage } from '@/features/admin/approvals/ApprovalsPage';
 import { CashPage } from '@/features/admin/cash-reconciliation/CashPage';
@@ -25,8 +25,13 @@ import { WithdrawalsPage } from '@/features/admin/withdrawals/WithdrawalsPage';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { SaverHomePage } from '@/features/saver/dashboard/SaverHomePage';
+import { MessagesPage } from '@/features/saver/notifications/MessagesPage';
+import { AccountPage } from '@/features/saver/transactions/AccountPage';
+import { RequestWithdrawalPage } from '@/features/saver/withdraw-request/RequestWithdrawalPage';
+import { MyWithdrawalsPage } from '@/features/saver/withdraw-request/MyWithdrawalsPage';
 import { ADMIN_NAV } from './admin-nav';
 import { AdminLayout } from './AdminLayout';
+import { SaverLayout } from './SaverLayout';
 import { HomeRedirect, RequireUser } from './guards';
 import { NotFound } from './NotFound';
 
@@ -137,10 +142,20 @@ export const routes = [
     path: '/my',
     element: (
       <RequireUser roles={['SAVER']}>
-        <Outlet />
+        <SaverLayout />
       </RequireUser>
     ),
-    children: [{ index: true, element: <SaverHomePage /> }],
+    children: [
+      { index: true, element: <SaverHomePage /> },
+      { path: 'accounts/:accountId', element: <AccountPage /> },
+      {
+        path: 'accounts/:accountId/statement',
+        element: <StatementPage mine />,
+      },
+      { path: 'withdrawals', element: <MyWithdrawalsPage /> },
+      { path: 'withdrawals/new', element: <RequestWithdrawalPage /> },
+      { path: 'messages', element: <MessagesPage /> },
+    ],
   },
   { path: '*', element: <NotFound /> },
 ];

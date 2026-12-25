@@ -32,15 +32,18 @@ function monthName(month: string) {
   return monthFormat.format(new Date(y, m - 1, 1));
 }
 
-/** One account's monthly statement, for staff, with a PDF download. */
-export function StatementPage() {
+/**
+ * One account's monthly statement with a PDF download: for staff, or with
+ * `mine` for the signed-in saver's own account.
+ */
+export function StatementPage({ mine = false }: { mine?: boolean }) {
   const { id: saverId, accountId } = useParams<{
     id: string;
     accountId: string;
   }>();
   const [params, setParams] = useSearchParams();
   const month = params.get('month') ?? '';
-  const statement = useStatement(accountId!, month);
+  const statement = useStatement(accountId!, month, mine);
   const [downloading, setDownloading] = useState(false);
 
   const setMonth = (value: string) => setParams(value ? { month: value } : {});
@@ -54,6 +57,7 @@ export function StatementPage() {
         accountId!,
         s.month,
         `statement-${s.account.accountNumber}-${s.month}.pdf`,
+        mine,
       );
     } catch (error) {
       toast.error(errorMessage(error, "Couldn't download the PDF."));
@@ -66,9 +70,11 @@ export function StatementPage() {
     <div className="mx-auto max-w-5xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Button variant="ghost" size="sm" asChild>
-          <Link to={`/admin/savers/${saverId}`}>
+          <Link
+            to={mine ? `/my/accounts/${accountId}` : `/admin/savers/${saverId}`}
+          >
             <ArrowLeft aria-hidden />
-            Back to the saver
+            {mine ? 'Back to the account' : 'Back to the saver'}
           </Link>
         </Button>
         <div className="flex flex-wrap items-end gap-2">

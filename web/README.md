@@ -6,7 +6,7 @@ One React web app with two portals, chosen by the role of whoever logs in:
   collections, withdrawals, cash reconciliation, devices, reports and so on.
 - **Saver portal** for savers who want to check their savings from a browser:
   balances per currency, transaction history, statement downloads,
-  notifications, and (later) withdrawal requests. Savers never pay in
+  messages and withdrawal requests. Savers never pay in
   through the portal: all savings are cash collected by Admins.
 
 **Stack:** React 19 + TypeScript with Vite, Tailwind CSS v4, shadcn/ui,
@@ -120,7 +120,24 @@ behind the same host, or put a proxy in front.
   time); click a name to see only what they did, or a record to see its whole
   history. "Details" shows each field before and after, with the IP address,
   device and place. Staff, device and saver pages link to their history.
-- The saver portal (`/my`) is a placeholder.
+
+The saver portal (`/my`), made for phones first, with Home, Withdraw and
+Messages tabs and a menu to change the password or sign out:
+
+- **Home** (`/my`): each account's balance, what can be withdrawn when some
+  is held for requests not yet paid, and requests still open.
+- **An account** (`/my/accounts/:accountId`): every entry, newest first, in
+  and out, with receipt numbers; a collection waiting for approval is marked
+  and isn't in the balance yet. "Monthly statement" opens the same statement
+  page staff use, on the saver's own endpoint, with the PDF download.
+- **Withdraw** (`/my/withdrawals`): each request with what happens next
+  (approved: collect the cash at the office with the code sent to the phone;
+  rejected: the reason). An open request can be called off. "Ask to
+  withdraw" (`/my/withdrawals/new`) takes at most what is available, with
+  commas as you type.
+- **Messages** (`/my/messages`): receipts, approvals, statements and news,
+  unread first in bold, each linking to what it is about; mark one or all as
+  read. The unread count shows on the tab, checked every minute.
 
 ## Routing by role
 
@@ -153,10 +170,8 @@ src/
     ├── saver/            # the saver portal (/my)
     │   ├── dashboard/        # balances per currency
     │   ├── transactions/     # history per account
-    │   ├── statements/       # monthly PDF statements
-    │   ├── notifications/    # inbox
-    │   ├── withdraw-request/ # later
-    │   └── profile/
+    │   ├── notifications/    # messages
+    │   └── withdraw-request/ # ask, list, call off
     └── admin/            # the admin portal (/admin)
         ├── dashboard/
         ├── savers/           # register, list, profile, accounts
@@ -195,7 +210,6 @@ The tests are in `src/lib/format.test.ts`.
 ## API the saver portal uses
 
 All of these read only the signed-in saver's own data (see `docs/api.md`).
-The API side of each is built; the screens are not yet.
 
 | Screen              | Endpoint                                                                         |
 | ------------------- | -------------------------------------------------------------------------------- |

@@ -20,7 +20,17 @@ const emptyDashboard = (fake: FakeApi) =>
         currencies: [],
       },
     })
-    .on('GET /cash-in-hand', { status: 200, data: [] });
+    .on('GET /cash-in-hand', { status: 200, data: [] })
+    // The saver portal's home.
+    .on('GET /accounts/me', { status: 200, data: [] })
+    .on('GET /withdrawals/me', {
+      status: 200,
+      data: { items: [], nextCursor: null },
+    })
+    .on('GET /notifications/me', {
+      status: 200,
+      data: { items: [], nextCursor: null, unread: 0 },
+    });
 
 describe('routing by role', () => {
   let fake: FakeApi;
@@ -47,7 +57,7 @@ describe('routing by role', () => {
     const { router } = renderApp('/admin', saver);
     await waitFor(() => expect(router.state.location.pathname).toBe('/my'));
     expect(
-      await screen.findByText(/saver portal is coming soon/),
+      await screen.findByRole('heading', { name: 'Hello, Jane' }),
     ).toBeInTheDocument();
   });
 
