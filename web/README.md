@@ -94,6 +94,14 @@ behind the same host, or put a proxy in front.
 - **Statements** (`/admin/savers/:id/accounts/:accountId/statement`, from
   "Statement" on each account): one month's opening balance, entries and
   closing balance, to print or download as the PDF the saver gets.
+- **Staff** (`/admin/users`, Super Admin): search, filter by role and status,
+  see who is locked out. "Add an Admin" (`/admin/users/new`) shows the
+  temporary password once, with a copy button. Each Admin's page has their
+  details, sign-in state, cash in hand and devices, and lets the Super Admin
+  edit details (only changes are sent), reset the password (shown once),
+  unlock, suspend or deactivate with a reason, and reactivate. Deactivating
+  warns when they still hold cash; the API refuses it until the handover is
+  recorded. Super Admin accounts are shown but can't be changed here.
 - Every other menu item shows "Coming next" until its screen is built. The
   saver portal (`/my`) is a placeholder.
 

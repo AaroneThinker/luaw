@@ -12,6 +12,9 @@ import { SaverPage } from '@/features/admin/savers/SaverPage';
 import { SaversPage } from '@/features/admin/savers/SaversPage';
 import { ReversalPage } from '@/features/admin/reversals/ReversalPage';
 import { ReversalsPage } from '@/features/admin/reversals/ReversalsPage';
+import { AddAdminPage } from '@/features/admin/users/AddAdminPage';
+import { StaffMemberPage } from '@/features/admin/users/StaffMemberPage';
+import { StaffPage } from '@/features/admin/users/StaffPage';
 import { WithdrawalPage } from '@/features/admin/withdrawals/WithdrawalPage';
 import { WithdrawalsPage } from '@/features/admin/withdrawals/WithdrawalsPage';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
@@ -33,6 +36,7 @@ const BUILT: Record<string, React.ReactNode> = {
   '/admin/reversals': <ReversalsPage />,
   '/admin/cash': <CashPage />,
   '/admin/reports': <ReportsPage />,
+  '/admin/users': <StaffPage />,
 };
 
 /** Admin pages that aren't menu items, such as one withdrawal. */
@@ -47,6 +51,22 @@ const ADMIN_PAGES = [
   },
   { path: 'withdrawals/:id', element: <WithdrawalPage /> },
   { path: 'reversals/:id', element: <ReversalPage /> },
+  {
+    path: 'users/new',
+    element: (
+      <RequireUser roles={['SUPER_ADMIN']}>
+        <AddAdminPage />
+      </RequireUser>
+    ),
+  },
+  {
+    path: 'users/:id',
+    element: (
+      <RequireUser roles={['SUPER_ADMIN']}>
+        <StaffMemberPage />
+      </RequireUser>
+    ),
+  },
 ];
 
 export const routes = [

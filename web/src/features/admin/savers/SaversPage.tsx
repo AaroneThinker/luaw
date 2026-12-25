@@ -1,5 +1,4 @@
 import { Search, UserPlus } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/states';
 import { Button } from '@/components/ui/button';
@@ -14,6 +13,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { dateTime } from '@/lib/dates';
+import { useSearchBox } from '@/lib/use-search-box';
 import { SAVER_STATUS_LABELS, useSavers, type SaverStatus } from './api';
 import { SaverStatusBadge } from './SaverStatusBadge';
 
@@ -27,33 +27,12 @@ const FILTERS: { value: SaverStatus | 'ALL'; label: string }[] = [
 
 /** The API searches from 2 characters. */
 const MIN_SEARCH = 2;
-const SEARCH_DELAY_MS = 300;
 
 export function SaversPage() {
   const [params, setParams] = useSearchParams();
   const filter =
     FILTERS.find((f) => f.value === params.get('status'))?.value ?? 'ALL';
-  const q = params.get('q') ?? '';
-  const [typed, setTyped] = useState(q);
-
-  // Search a moment after typing stops, and keep it in the link.
-  useEffect(() => {
-    const term = typed.trim();
-    const next = term.length >= MIN_SEARCH ? term : '';
-    if (next === q) return;
-    const timer = setTimeout(() => {
-      setParams(
-        (old) => {
-          const p = new URLSearchParams(old);
-          if (next) p.set('q', next);
-          else p.delete('q');
-          return p;
-        },
-        { replace: true },
-      );
-    }, SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [typed, q, setParams]);
+  const { q, typed, setTyped } = useSearchBox(MIN_SEARCH);
 
   const list = useSavers(q, filter === 'ALL' ? undefined : filter);
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
