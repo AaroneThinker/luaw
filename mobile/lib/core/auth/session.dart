@@ -64,14 +64,17 @@ class SessionController extends Notifier<SessionState> implements TokenSource {
     _deviceId = await _store.read(StoreKeys.deviceId);
     _deviceSecret = await _store.read(StoreKeys.deviceSecret);
     final refresh = await _store.read(StoreKeys.refreshToken);
+    if (!ref.mounted) return;
     if (refresh == null) {
       state = hasLinkedDevice ? const Locked() : const SignedOut();
       return;
     }
-    if (await refreshAccessToken() == null) return;
+    if (await refreshAccessToken() == null || !ref.mounted) return;
     try {
-      state = SignedIn(await _fetchMe());
+      final me = await _fetchMe();
+      if (ref.mounted) state = SignedIn(me);
     } on DioException {
+      if (!ref.mounted) return;
       // Offline at launch, say: start again from the sign-in screen.
       _accessToken = null;
       state = hasLinkedDevice ? const Locked() : const SignedOut();

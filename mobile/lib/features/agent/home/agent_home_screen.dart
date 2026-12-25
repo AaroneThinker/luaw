@@ -1,18 +1,49 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/auth/models.dart';
 import '../../../core/auth/session.dart';
+import '../../../core/location/location.dart';
+import '../../../core/storage/local_db.dart';
+import '../../../core/utils/dates.dart';
+import '../../../core/utils/format.dart';
+import '../../../core/utils/money.dart';
+import '../collections/collections_repo.dart';
+import '../collections/field_sync.dart';
 
-/// The field Admin's home. Collections, registering savers and cash in hand
-/// come in the next slices.
-class AgentHomeScreen extends ConsumerWidget {
+/// The field Admin's home: today's collections, what is waiting to be
+/// sent, and the button to record the next one.
+class AgentHomeScreen extends ConsumerStatefulWidget {
   const AgentHomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AgentHomeScreen> createState() => _AgentHomeScreenState();
+}
+
+class _AgentHomeScreenState extends ConsumerState<AgentHomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      final sync = ref.read(fieldSyncProvider.notifier);
+      sync.startTimer();
+      sync.refresh();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     final name = session is SignedIn ? session.me.firstName : '';
+    final today = ref.watch(todaysCollectionsProvider);
+    final currencies = ref.watch(currenciesProvider).value ?? const {};
+    final sync = ref.watch(fieldSyncProvider);
+    final rows = today.value ?? const <LocalCollection>[];
+    final waiting = rows
+        .where((c) => c.state == CollectionState.waiting)
+        .length;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('LUAW Field'),
@@ -24,19 +55,228 @@ class AgentHomeScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text(
-            'Hello, $name',
-            style: Theme.of(context).textTheme.headlineSmall,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.go('/agent/collect'),
+        icon: const Icon(Icons.add),
+        label: const Text('New collection'),
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => ref.read(fieldSyncProvider.notifier).refresh(),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          children: [
+            Text(
+              'Hello, $name',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 12),
+            _SaverListStatus(sync: sync),
+            if (waiting > 0) ...[
+              const SizedBox(height: 12),
+              _WaitingBanner(count: waiting, busy: sync.busy),
+            ],
+            const SizedBox(height: 16),
+            _Totals(
+              rows: rows,
+              currencies: currencies,
+              now: ref.watch(clockProvider)(),
+            ),
+            const SizedBox(height: 8),
+            if (today.isLoading && rows.isEmpty)
+              const Center(child: CircularProgressIndicator())
+            else if (rows.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Text(
+                  'No collections yet today. Tap New collection to record '
+                  'cash from a saver.',
+                  textAlign: TextAlign.center,
+                ),
+              )
+            else
+              for (final c in rows) _CollectionTile(c),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SaverListStatus extends ConsumerWidget {
+  const _SaverListStatus({required this.sync});
+
+  final FieldSyncState sync;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final now = ref.watch(clockProvider)();
+    final String text;
+    if (sync.busy) {
+      text = 'Updating the saver list…';
+    } else if (sync.lastUpdated == null) {
+      text = sync.problem == null
+          ? 'The saver list is not on this phone yet.'
+          : 'The saver list is not on this phone yet. ${sync.problem}';
+    } else {
+      final count = formatNumber(sync.saverCount);
+      final when = timeAgo(sync.lastUpdated!, now);
+      text = sync.problem == null
+          ? '$count savers on this phone · updated $when'
+          : '$count savers on this phone · updated $when. '
+                "Couldn't update now: ${sync.problem}";
+    }
+    return Row(
+      children: [
+        Icon(
+          sync.problem == null ? Icons.people_outline : Icons.cloud_off,
+          size: 20,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Collections, registering savers and your cash in hand are on '
-            'their way to this app.',
-          ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+class _WaitingBanner extends ConsumerWidget {
+  const _WaitingBanner({required this.count, required this.busy});
+
+  final int count;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: [
+            Icon(
+              Icons.cloud_upload_outlined,
+              color: scheme.onTertiaryContainer,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                count == 1
+                    ? '1 collection is waiting to be sent'
+                    : '${formatNumber(count)} collections are waiting to be sent',
+                style: TextStyle(color: scheme.onTertiaryContainer),
+              ),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => ref.read(fieldSyncProvider.notifier).refresh(),
+              child: Text(busy ? 'Sending…' : 'Send now'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Cash collected today per currency: everything not refused, sent or not.
+class _Totals extends StatelessWidget {
+  const _Totals({
+    required this.rows,
+    required this.currencies,
+    required this.now,
+  });
+
+  final List<LocalCollection> rows;
+  final Map<String, LocalCurrency> currencies;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final midnight = DateTime(now.year, now.month, now.day);
+    final byCurrency = <String, List<String>>{};
+    for (final c in rows) {
+      if (c.state == CollectionState.refused) continue;
+      if (c.collectedAt.isBefore(midnight)) continue;
+      if (c.parsedReceipt?.status == 'REJECTED') continue;
+      byCurrency.putIfAbsent(c.currency, () => []).add(c.amount);
+    }
+    if (byCurrency.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Collected today', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            for (final e in byCurrency.entries)
+              Text(
+                formatAmount(
+                  sumAmounts(e.value, currencies[e.key]?.decimalPlaces ?? 0),
+                  e.key,
+                ),
+                style: theme.textTheme.headlineSmall,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CollectionTile extends StatelessWidget {
+  const _CollectionTile(this.c);
+
+  final LocalCollection c;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final receipt = c.parsedReceipt;
+    final (IconData icon, Color color, String status) = switch (c.state) {
+      CollectionState.waiting => (
+        Icons.cloud_upload_outlined,
+        scheme.tertiary,
+        'Waiting to be sent',
+      ),
+      CollectionState.refused => (
+        Icons.error_outline,
+        scheme.error,
+        'Refused: tap to see why',
+      ),
+      _ when receipt?.awaitingApproval == true => (
+        Icons.hourglass_top,
+        scheme.tertiary,
+        '${receipt!.receiptNumber} · waiting for approval',
+      ),
+      _ => (
+        Icons.check_circle_outline,
+        scheme.primary,
+        receipt?.receiptNumber ?? 'Sent',
+      ),
+    };
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: ListTile(
+        leading: Icon(icon, color: color),
+        title: Text(c.saverName),
+        subtitle: Text('${formatTime(c.collectedAt)} · $status'),
+        trailing: Text(
+          formatAmount(c.amount, c.currency),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        onTap: () => context.go('/agent/receipts/${c.key}'),
       ),
     );
   }

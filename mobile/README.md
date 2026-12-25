@@ -49,11 +49,40 @@ flutter test
 - The access token lives in memory only. On a 401 the API client gets a new
   one once and repeats the request (`core/api/api_client.dart`).
 
-The home screens for savers and Admins are placeholders for now.
+**Collections** (`features/agent/`), for Admins in the field:
 
-**Next:** the Admin's field screens (offline storage and sync, collections,
-registering savers, receipts and printing, NFC and QR, cash in hand, end of
-day), then the saver's screens, fingerprint unlock and push notifications.
+- **The saver list lives on the phone** (`core/storage/local_db.dart`,
+  Drift/SQLite), so Admins can find savers with no signal. It downloads
+  from `GET /sync/savers` when the home screen opens and on pull to refresh,
+  and after the first download it only fetches what changed. Search matches
+  any words of the name, the phone number typed the local way (0700 111 222),
+  or the customer or account number. Only active savers show.
+- **Recording:** find the saver, pick the account if they have more than
+  one currency, type the amount (commas appear as you type), and confirm in a
+  dialog that names the amount, the saver and the account. GPS is added when
+  the phone can get it within 10 seconds; a collection is never held up
+  without it.
+- **Saved first, then sent.** Each collection goes into the phone's database
+  before anything is sent, then straight to `POST /collections`. With no
+  signal, or if the server has trouble, it waits on the phone ("Saved on this
+  phone") and goes later through `POST /sync`, in batches of 100, under the
+  same idempotency key, so it is never saved twice. The phone retries every
+  minute while anything waits, and "Send now" retries at once.
+- **A clear no from the server** (a frozen account, too many decimals) while
+  the Admin is still with the saver is shown on the spot and nothing is kept.
+  A refusal that comes back from a later sync stays on the list with its
+  reason until the Admin removes it.
+- **Receipt:** receipt number, saver, account, amount, new balance, who
+  collected it and when. Above a limit it says it waits for the Super
+  Admin's approval, with no new balance. Printing comes in a later slice.
+- **Home:** today's collections with their state, the day's total per
+  currency, and how many are waiting to be sent.
+
+The saver's home screen is a placeholder for now.
+
+**Next:** registering savers in the field (offline too), receipts and
+printing, NFC cards and QR codes, cash in hand and end of day, then the
+saver's screens, fingerprint unlock and push notifications.
 
 ## Layout
 
@@ -109,11 +138,22 @@ Tests: `test/core/utils/format_test.dart`.
 
 - `test/support/fake_server.dart` stands in for the API: register replies with
   `server.on('POST /auth/login', Reply.ok({...}))` and read `server.calls`.
-- `test/support/harness.dart` gives a session with the fake server and an
-  in-memory secure store.
-- Widget tests pump `LuawApp` with the same overrides
-  (`secureStoreProvider`, `httpAdapterProvider`).
+- `test/support/harness.dart`: `Fakes` holds every outside dependency faked
+  (the API, secure storage, an in-memory database, GPS and the clock), and
+  `Harness` gives a provider container with them.
+- Widget tests pump `LuawApp` in a `ProviderScope` with `fakes.overrides`.
+  A test that opens the Admin's home must end by pumping an empty widget,
+  then a frame of a second, then closing the database: Drift tidies up
+  finished queries on a timer.
 
-Packages in use: flutter_riverpod, go_router, dio, flutter_secure_storage.
-Planned: drift, local_auth, geolocator, mobile_scanner, nfc_manager,
+After changing a table in `local_db.dart`, regenerate its code (and add a
+migration if the app has shipped):
+
+```sh
+dart run build_runner build
+```
+
+Packages in use: flutter_riverpod, go_router, dio, flutter_secure_storage,
+drift (SQLite), geolocator, uuid.
+Planned: local_auth, mobile_scanner, nfc_manager,
 esc_pos_utils / blue_thermal_printer, firebase_messaging.

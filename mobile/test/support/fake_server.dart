@@ -6,12 +6,13 @@ import 'package:dio/dio.dart';
 
 /// One request the app sent.
 class Call {
-  Call(this.method, this.path, this.body, this.auth);
+  Call(this.method, this.path, this.body, this.auth, [this.query = const {}]);
 
   final String method;
   final String path;
   final Map<String, dynamic>? body;
   final String? auth;
+  final Map<String, String> query;
 
   String get key => '$method $path';
 }
@@ -62,6 +63,7 @@ class FakeServer implements HttpClientAdapter {
       path,
       body,
       options.headers['Authorization'] as String?,
+      options.uri.queryParameters,
     );
     calls.add(call);
 
@@ -136,4 +138,82 @@ Map<String, dynamic> tokens(
   'device': ?device,
   'mustChangePassword': false,
   'mustSetPin': mustSetPin,
+};
+
+/// GET /currencies.
+const currenciesJson = [
+  {'code': 'UGX', 'name': 'Uganda Shilling', 'decimalPlaces': 0},
+  {'code': 'USD', 'name': 'US Dollar', 'decimalPlaces': 2},
+];
+
+/// One saver from GET /sync/savers.
+Map<String, dynamic> saverItem({
+  String id = 'saver-1',
+  String fullName = 'Jane Saver',
+  String status = 'ACTIVE',
+  String phone = '+256700111222',
+  String customerNumber = 'C-000123',
+  List<Map<String, dynamic>>? accounts,
+}) => {
+  'id': id,
+  'status': status,
+  'fullName': fullName,
+  'phone': phone,
+  'customerNumber': customerNumber,
+  'qrCode': 'QR-$id',
+  'nfcCardUid': 'NFC-$id',
+  'area': 'Kawempe',
+  'photoUrl': null,
+  'registrationKey': null,
+  'accounts':
+      accounts ??
+      [
+        {
+          'id': 'acc-$id-ugx',
+          'accountNumber': 'UGX-$customerNumber',
+          'currency': 'UGX',
+          'status': 'ACTIVE',
+        },
+      ],
+};
+
+/// A page of GET /sync/savers.
+Map<String, dynamic> saversPage(
+  List<Map<String, dynamic>> items, {
+  String serverTime = '2026-12-25T07:30:00.000Z',
+  String? nextCursor,
+}) => {'serverTime': serverTime, 'nextCursor': nextCursor, 'items': items};
+
+/// The receipt POST /collections returns.
+Map<String, dynamic> receiptJson({
+  String receiptNumber = 'RC-20261225-0001',
+  String status = 'APPROVED',
+  String amount = '50000',
+  String amountFormatted = '50,000',
+  String balanceAfterFormatted = '350,000',
+  String? note,
+}) => {
+  'id': 'col-1',
+  'receiptNumber': receiptNumber,
+  'status': status,
+  'note': note,
+  'rejectionReason': null,
+  'reversal': null,
+  'currency': 'UGX',
+  'amount': amount,
+  'amountFormatted': amountFormatted,
+  'balanceAfter': '350000',
+  'balanceAfterFormatted': balanceAfterFormatted,
+  'saver': {
+    'id': 'saver-1',
+    'fullName': 'Jane Saver',
+    'customerNumber': 'C-000123',
+  },
+  'accountNumber': 'UGX-C-000123',
+  'agent': {'id': 'admin-1', 'fullName': 'Peter Okello'},
+  'collectedAt': '2026-12-25T07:30:00.000Z',
+  'syncedAt': '2026-12-25T07:30:01.000Z',
+  'deviceId': 'dev-1',
+  'latitude': '0.3476',
+  'longitude': '32.5825',
 };

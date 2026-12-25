@@ -1,6 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The API, in release builds too. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- GPS for every collection and registration. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
-        android:label="luaw"
+        android:label="LUAW"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

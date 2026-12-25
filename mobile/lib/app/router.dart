@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/auth/models.dart';
 import '../core/auth/session.dart';
+import '../features/agent/collections/find_saver_screen.dart';
+import '../features/agent/collections/receipt_screen.dart';
+import '../features/agent/collections/record_collection_screen.dart';
 import '../features/agent/home/agent_home_screen.dart';
 import '../features/auth/change_password_screen.dart';
 import '../features/auth/login_screen.dart';
@@ -61,7 +64,29 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const ChangePasswordScreen(),
       ),
       GoRoute(path: Routes.setPin, builder: (_, _) => const SetPinScreen()),
-      GoRoute(path: Routes.agent, builder: (_, _) => const AgentHomeScreen()),
+      GoRoute(
+        path: Routes.agent,
+        builder: (_, _) => const AgentHomeScreen(),
+        routes: [
+          GoRoute(
+            path: 'collect',
+            builder: (_, _) => const FindSaverScreen(),
+            routes: [
+              GoRoute(
+                path: ':saverId',
+                builder: (_, state) => RecordCollectionScreen(
+                  saverId: state.pathParameters['saverId']!,
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: 'receipts/:key',
+            builder: (_, state) =>
+                ReceiptScreen(collectionKey: state.pathParameters['key']!),
+          ),
+        ],
+      ),
       GoRoute(path: Routes.saver, builder: (_, _) => const SaverHomeScreen()),
     ],
   );

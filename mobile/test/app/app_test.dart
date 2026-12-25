@@ -1,7 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:luaw/core/auth/session.dart';
-import 'package:luaw/core/storage/secure_store.dart';
 import 'package:luaw/main.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,24 +8,26 @@ import '../support/harness.dart';
 
 void main() {
   late FakeServer server;
-  late MemorySecureStore store;
+  late Fakes fakes;
 
   Future<void> launch(
     WidgetTester tester, {
     Map<String, String>? stored,
   }) async {
-    server = FakeServer();
-    store = MemorySecureStore(stored);
+    fakes = Fakes(stored: stored);
+    server = fakes.server;
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          secureStoreProvider.overrideWithValue(store),
-          httpAdapterProvider.overrideWithValue(server),
-        ],
-        child: const LuawApp(),
-      ),
+      ProviderScope(overrides: fakes.overrides, child: const LuawApp()),
     );
     await tester.pumpAndSettle();
+  }
+
+  /// Takes the app down and closes the database. Drift tidies up finished
+  /// queries a moment later, so a frame is pumped first.
+  Future<void> finish(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await fakes.db.close();
   }
 
   testWidgets('a saver signs in and lands on their home', (tester) async {
@@ -43,6 +43,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hello, Jane'), findsOneWidget);
+
+    await finish(tester);
   });
 
   testWidgets('empty fields are refused before anything is sent', (
@@ -56,6 +58,8 @@ void main() {
     expect(find.text('Enter your username or email'), findsOneWidget);
     expect(find.text('Enter your password'), findsOneWidget);
     expect(server.calls, isEmpty);
+
+    await finish(tester);
   });
 
   testWidgets('staff on a new device are asked for the setup code', (
@@ -74,6 +78,8 @@ void main() {
 
     expect(find.bySemanticsLabel('Setup code'), findsOneWidget);
     expect(find.textContaining('Enter the setup code'), findsOneWidget);
+
+    await finish(tester);
   });
 
   testWidgets('a linked device opens on the PIN screen and unlocks', (
@@ -90,6 +96,8 @@ void main() {
 
     expect(find.text('Hello, Peter'), findsOneWidget);
     expect(server.callsTo('POST /auth/pin-login'), hasLength(1));
+
+    await finish(tester);
   });
 
   testWidgets('a weak PIN is refused on the set-PIN screen', (tester) async {
@@ -128,5 +136,7 @@ void main() {
       findsOneWidget,
     );
     expect(server.callsTo('PUT /auth/pin'), isEmpty);
+
+    await finish(tester);
   });
 }
