@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/photos/photo_row.dart';
 import '../../../core/photos/photo_taker.dart';
 import '../../../core/storage/local_db.dart';
 import '../../../core/utils/phone.dart';
@@ -321,12 +320,12 @@ class _RegisterSaverScreenState extends ConsumerState<RegisterSaverScreen> {
               ],
               const SizedBox(height: 24),
               Text('Photos (optional)', style: theme.textTheme.titleSmall),
-              _PhotoRow(
+              PhotoRow(
                 label: "Saver's photo",
                 path: _photoPath,
                 onTake: _busy ? null : () => _takePhoto(idCard: false),
               ),
-              _PhotoRow(
+              PhotoRow(
                 label: 'National ID card',
                 path: _idPhotoPath,
                 onTake: _busy ? null : () => _takePhoto(idCard: true),
@@ -393,48 +392,6 @@ class _RegisterSaverScreenState extends ConsumerState<RegisterSaverScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PhotoRow extends StatelessWidget {
-  const _PhotoRow({
-    required this.label,
-    required this.path,
-    required this.onTake,
-  });
-
-  final String label;
-  final String? path;
-  final VoidCallback? onTake;
-
-  @override
-  Widget build(BuildContext context) {
-    final fallback = Icon(
-      path == null ? Icons.photo_camera_outlined : Icons.check_circle_outline,
-    );
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: SizedBox(
-        width: 48,
-        height: 48,
-        child: path == null
-            ? fallback
-            : ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: Image.file(
-                  File(path!),
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => fallback,
-                ),
-              ),
-      ),
-      title: Text(label),
-      subtitle: Text(path == null ? 'Not taken' : 'Taken'),
-      trailing: TextButton(
-        onPressed: onTake,
-        child: Text(path == null ? 'Take photo' : 'Retake'),
       ),
     );
   }

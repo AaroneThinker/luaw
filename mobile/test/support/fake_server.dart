@@ -379,3 +379,140 @@ Map<String, dynamic> newSaverJson({
       },
   ],
 };
+
+/// One of GET /accounts/me.
+Map<String, dynamic> myAccountJson({
+  String id = 'acc-1',
+  String currency = 'UGX',
+  String accountNumber = 'UGX-000000001',
+  String status = 'ACTIVE',
+  String balance = '350000',
+  String balanceFormatted = '350,000',
+  String? available,
+  String? availableFormatted,
+}) => {
+  'id': id,
+  'accountNumber': accountNumber,
+  'currency': currency,
+  'status': status,
+  'balance': balance,
+  'balanceFormatted': balanceFormatted,
+  'available': available ?? balance,
+  'availableFormatted': availableFormatted ?? balanceFormatted,
+};
+
+/// One line of GET /accounts/me/:id/transactions.
+Map<String, dynamic> txnJson({
+  String id = 'le-1',
+  String type = 'COLLECTION',
+  String direction = 'CREDIT',
+  String amountFormatted = '50,000',
+  String status = 'APPROVED',
+  String? receiptNumber = 'RC-20261225-AAAAAA',
+  String occurredAt = '2026-12-25T07:00:00.000Z',
+}) => {
+  'id': id,
+  'type': type,
+  'direction': direction,
+  'amount': amountFormatted.replaceAll(',', ''),
+  'amountFormatted': amountFormatted,
+  'status': status,
+  'receiptNumber': receiptNumber,
+  'description': null,
+  'occurredAt': occurredAt,
+};
+
+/// One of GET /withdrawals/me.
+Map<String, dynamic> myWithdrawalJson({
+  String id = 'wd-1',
+  String status = 'PENDING',
+  String amountFormatted = '100,000',
+  String? rejectionReason,
+  Map<String, dynamic>? requestedBy,
+  Map<String, dynamic>? payout,
+}) => {
+  'id': id,
+  'status': status,
+  'accountId': 'acc-1',
+  'accountNumber': 'UGX-000000001',
+  'currency': 'UGX',
+  'amount': amountFormatted.replaceAll(',', ''),
+  'amountFormatted': amountFormatted,
+  'note': null,
+  'requestedBy': requestedBy,
+  'createdAt': '2026-12-25T06:00:00.000Z',
+  'reviewedAt': null,
+  'rejectionReason': rejectionReason,
+  'cancelledAt': null,
+  'payout': payout,
+};
+
+/// One of GET /notifications/me.
+Map<String, dynamic> messageJson({
+  String id = 'n-1',
+  String type = 'collection_recorded',
+  String title = 'Savings received',
+  String body = 'UGX 50,000 saved. New balance: UGX 350,000.',
+  Map<String, dynamic>? data,
+  bool read = false,
+}) => {
+  'id': id,
+  'type': type,
+  'title': title,
+  'body': body,
+  'data': data,
+  'readAt': read ? '2026-12-25T07:30:00.000Z' : null,
+  'createdAt': '2026-12-25T07:00:00.000Z',
+};
+
+/// GET /reports/me/accounts/:id/statement.
+Map<String, dynamic> statementJson({
+  String month = '2026-12',
+  bool partial = true,
+  List<Map<String, dynamic>>? lines,
+}) => {
+  'organisation': 'LUAW Savings',
+  'month': month,
+  'from': '$month-01',
+  'to': '$month-31',
+  'timeZone': 'Africa/Kampala',
+  'partial': partial,
+  'generatedAt': '2026-12-25T07:30:00.000Z',
+  'saver': {
+    'id': 'saver-1',
+    'fullName': 'Jane Saver',
+    'customerNumber': 'C000000001',
+    'phone': '+256700111222',
+  },
+  'account': {
+    'id': 'acc-1',
+    'accountNumber': 'UGX-000000001',
+    'currency': 'UGX',
+    'currencyName': 'Uganda Shilling',
+    'status': 'ACTIVE',
+  },
+  'openingBalanceFormatted': '300,000',
+  'moneyInFormatted': '50,000',
+  'moneyOutFormatted': '0',
+  'closingBalanceFormatted': '350,000',
+  'lines':
+      lines ??
+      [
+        {
+          'date': '$month-25',
+          'time': '10:00',
+          'receiptNumber': 'RC-20261225-AAAAAA',
+          'type': 'COLLECTION',
+          'description': 'Collection by Peter Okello',
+          'moneyInFormatted': '50,000',
+          'moneyOutFormatted': null,
+          'balanceFormatted': '350,000',
+        },
+      ],
+};
+
+/// A page of a paged list.
+Map<String, dynamic> page(List<Map<String, dynamic>> items, [String? next]) => {
+  'items': items,
+  'nextCursor': next,
+};

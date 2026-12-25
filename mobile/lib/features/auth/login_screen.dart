@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/models.dart';
@@ -84,6 +85,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   controller: _identifier,
                   decoration: const InputDecoration(
                     labelText: 'Username or email',
+                    helperText:
+                        'Registered by an Admin? Your username is your '
+                        'customer number.',
+                    helperMaxLines: 2,
                   ),
                   autofillHints: const [AutofillHints.username],
                   autocorrect: false,
@@ -154,8 +159,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   onPressed: _busy ? null : _submit,
                   child: Text(_busy ? 'Signing in…' : 'Sign in'),
                 ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => context.go('/forgot-password'),
+                  child: const Text('Forgot password or first time?'),
+                ),
+                if (!linked)
+                  TextButton(
+                    onPressed: _busy ? null : () => context.go('/sign-up'),
+                    child: const Text('New saver? Sign up'),
+                  ),
                 if (!_showCode) ...[
-                  const SizedBox(height: 8),
                   TextButton(
                     onPressed: () => setState(() => _showCode = true),
                     child: Text(

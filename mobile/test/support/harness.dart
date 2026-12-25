@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:luaw/core/auth/models.dart';
 import 'package:luaw/core/auth/session.dart';
+import 'package:luaw/core/files/file_sharer.dart';
 import 'package:luaw/core/location/location.dart';
 import 'package:luaw/core/photos/photo_taker.dart';
 import 'package:luaw/core/storage/local_db.dart';
@@ -40,6 +43,18 @@ class FakePhotos implements PhotoTaker {
   }
 }
 
+/// A share sheet that remembers what it was given.
+class FakeSharer implements FileSharer {
+  final shared = <(String, int)>[];
+
+  @override
+  Future<void> share(
+    Uint8List bytes,
+    String fileName, {
+    String? subject,
+  }) async => shared.add((fileName, bytes.length));
+}
+
 /// The time the tests run at: 25 Dec 2026, 10:30 on the phone.
 final testNow = DateTime(2026, 12, 25, 10, 30);
 
@@ -62,6 +77,7 @@ class Fakes {
   final LocalDb db;
   final location = FakeLocation();
   final photos = FakePhotos();
+  final sharer = FakeSharer();
   DateTime now = testNow;
 
   List<Override> get overrides => [
@@ -71,6 +87,7 @@ class Fakes {
     locationProvider.overrideWithValue(location),
     clockProvider.overrideWithValue(() => now),
     photoTakerProvider.overrideWithValue(photos),
+    fileSharerProvider.overrideWithValue(sharer),
   ];
 }
 

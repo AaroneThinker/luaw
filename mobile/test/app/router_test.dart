@@ -13,6 +13,9 @@ void main() {
     expect(redirectFor(const SessionLoading(), Routes.splash), isNull);
     expect(redirectFor(const SignedOut(), '/agent'), Routes.login);
     expect(redirectFor(const SignedOut(), Routes.login), isNull);
+    expect(redirectFor(const SignedOut(), Routes.forgotPassword), isNull);
+    expect(redirectFor(const SignedOut(), Routes.signUp), isNull);
+    expect(redirectFor(const Locked(), Routes.signUp), Routes.unlock);
     expect(redirectFor(const Locked(), Routes.login), Routes.unlock);
   });
 
@@ -32,6 +35,7 @@ void main() {
     expect(redirectFor(SignedIn(saver), Routes.login), Routes.saver);
     expect(redirectFor(SignedIn(saver), Routes.agent), Routes.saver);
     expect(redirectFor(SignedIn(saver), '/saver/accounts/1'), isNull);
+    expect(redirectFor(SignedIn(saver), Routes.signUp), Routes.saver);
     expect(redirectFor(SignedIn(admin), Routes.splash), Routes.agent);
     expect(redirectFor(SignedIn(admin), Routes.setPin), Routes.agent);
     expect(redirectFor(SignedIn(admin), Routes.agent), isNull);

@@ -26,6 +26,8 @@ class Me {
     required this.phone,
     required this.mustChangePassword,
     required this.hasPin,
+    this.email,
+    this.phoneVerified = false,
   });
 
   factory Me.fromJson(Map<String, dynamic> json) => Me(
@@ -36,6 +38,8 @@ class Me {
     phone: json['phone'] as String?,
     mustChangePassword: json['mustChangePassword'] as bool? ?? false,
     hasPin: json['pinSetAt'] != null,
+    email: json['email'] as String?,
+    phoneVerified: json['phoneVerifiedAt'] != null,
   );
 
   final String id;
@@ -47,6 +51,10 @@ class Me {
   /// On a temporary password: they choose their own before anything else.
   final bool mustChangePassword;
   final bool hasPin;
+  final String? email;
+
+  /// The phone was confirmed with an SMS code.
+  final bool phoneVerified;
 
   String get firstName => fullName.trim().split(RegExp(r'\s+')).first;
 }

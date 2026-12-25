@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/models.dart';
@@ -10,8 +11,12 @@ const passwordMin = 8;
 const passwordMax = 128;
 
 /// Someone on a temporary password chooses their own before anything else.
+/// With [backTo], someone signed in changes theirs by choice, and can go
+/// back there.
 class ChangePasswordScreen extends ConsumerStatefulWidget {
-  const ChangePasswordScreen({super.key});
+  const ChangePasswordScreen({super.key, this.backTo});
+
+  final String? backTo;
 
   @override
   ConsumerState<ChangePasswordScreen> createState() =>
@@ -44,6 +49,17 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       await ref
           .read(sessionProvider.notifier)
           .changePassword(_current.text, _next.text);
+      final back = widget.backTo;
+      if (back != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Password changed. Other phones and browsers are signed out.',
+            ),
+          ),
+        );
+        context.go(back);
+      }
     } on SignInProblem catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -53,10 +69,15 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final voluntary = widget.backTo != null;
+    final current = voluntary ? 'Current password' : 'Temporary password';
     return AuthLayout(
-      title: 'Choose your own password',
-      subtitle:
-          'You signed in with a temporary password. Choose one only you know.',
+      title: voluntary ? 'Change your password' : 'Choose your own password',
+      subtitle: voluntary
+          ? 'Every other phone and browser signed in to your account is '
+                'signed out.'
+          : 'You signed in with a temporary password. Choose one only you '
+                'know.',
       children: [
         Form(
           key: _form,
@@ -67,12 +88,11 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 TextFormField(
                   controller: _current,
                   obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Temporary password',
-                  ),
+                  decoration: InputDecoration(labelText: current),
                   autofillHints: const [AutofillHints.password],
-                  validator: (v) =>
-                      (v ?? '').isEmpty ? 'Enter the temporary password' : null,
+                  validator: (v) => (v ?? '').isEmpty
+                      ? 'Enter the ${current.toLowerCase()}'
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -92,7 +112,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                       return 'Use at most $passwordMax characters';
                     }
                     if (value == _current.text) {
-                      return 'Choose a password different from the temporary one';
+                      return voluntary
+                          ? 'Choose a password different from the current one'
+                          : 'Choose a password different from the temporary one';
                     }
                     return null;
                   },
@@ -120,12 +142,18 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                   child: Text(_busy ? 'Saving…' : 'Save password'),
                 ),
                 const SizedBox(height: 8),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => ref.read(sessionProvider.notifier).signOut(),
-                  child: const Text('Sign out'),
-                ),
+                if (voluntary)
+                  TextButton(
+                    onPressed: _busy ? null : () => context.go(widget.backTo!),
+                    child: const Text('Cancel'),
+                  )
+                else
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => ref.read(sessionProvider.notifier).signOut(),
+                    child: const Text('Sign out'),
+                  ),
               ],
             ),
           ),

@@ -14,15 +14,26 @@ import '../features/agent/home/agent_home_screen.dart';
 import '../features/agent/registrations/register_saver_screen.dart';
 import '../features/agent/registrations/registration_screen.dart';
 import '../features/auth/change_password_screen.dart';
+import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/set_pin_screen.dart';
+import '../features/auth/sign_up_screen.dart';
 import '../features/auth/splash_screen.dart';
 import '../features/auth/unlock_screen.dart';
 import '../features/saver/home/saver_home_screen.dart';
+import '../features/saver/notifications/messages_screen.dart';
+import '../features/saver/profile/profile_screen.dart';
+import '../features/saver/saver_shell.dart';
+import '../features/saver/statements/statement_screen.dart';
+import '../features/saver/transactions/account_screen.dart';
+import '../features/saver/withdraw_request/request_withdrawal_screen.dart';
+import '../features/saver/withdraw_request/withdrawals_screen.dart';
 
 abstract final class Routes {
   static const splash = '/splash';
   static const login = '/login';
+  static const forgotPassword = '/forgot-password';
+  static const signUp = '/sign-up';
   static const unlock = '/unlock';
   static const changePassword = '/change-password';
   static const setPin = '/set-pin';
@@ -38,6 +49,10 @@ String? redirectFor(SessionState session, String location) {
     case SessionLoading():
       return goTo(Routes.splash);
     case SignedOut():
+      // Signed out, people can also reset a password or sign up.
+      if (location == Routes.forgotPassword || location == Routes.signUp) {
+        return null;
+      }
       return goTo(Routes.login);
     case Locked():
       return goTo(Routes.unlock);
@@ -55,7 +70,29 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref
     ..listen(sessionProvider, (_, next) => session.value = next)
     ..onDispose(session.dispose);
+  final root = GlobalKey<NavigatorState>();
+
+  /// A tab of the saver's frame, without a page animation between tabs.
+  GoRoute tab(
+    String path,
+    Widget screen, [
+    List<RouteBase> routes = const [],
+  ]) => GoRoute(
+    path: path,
+    pageBuilder: (_, state) =>
+        NoTransitionPage(key: state.pageKey, child: screen),
+    routes: routes,
+  );
+
+  /// A screen over the saver's frame, with a back arrow to the tab.
+  GoRoute over(String path, Widget Function(GoRouterState) build) => GoRoute(
+    path: path,
+    parentNavigatorKey: root,
+    builder: (_, state) => build(state),
+  );
+
   return GoRouter(
+    navigatorKey: root,
     initialLocation: Routes.splash,
     refreshListenable: session,
     redirect: (context, state) =>
@@ -63,6 +100,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashScreen()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginScreen()),
+      GoRoute(
+        path: Routes.forgotPassword,
+        builder: (_, _) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(path: Routes.signUp, builder: (_, _) => const SignUpScreen()),
       GoRoute(path: Routes.unlock, builder: (_, _) => const UnlockScreen()),
       GoRoute(
         path: Routes.changePassword,
@@ -114,7 +156,41 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      GoRoute(path: Routes.saver, builder: (_, _) => const SaverHomeScreen()),
+      ShellRoute(
+        builder: (_, state, child) =>
+            SaverShell(location: state.matchedLocation, child: child),
+        routes: [
+          tab(Routes.saver, const SaverHomeScreen(), [
+            over(
+              'accounts/:accountId',
+              (s) => AccountScreen(accountId: s.pathParameters['accountId']!),
+            ),
+            over(
+              'accounts/:accountId/statement',
+              (s) => StatementScreen(
+                accountId: s.pathParameters['accountId']!,
+                month: s.uri.queryParameters['month'],
+              ),
+            ),
+          ]),
+          tab('${Routes.saver}/withdrawals', const WithdrawalsScreen(), [
+            over(
+              'new',
+              (s) => RequestWithdrawalScreen(
+                accountId: s.uri.queryParameters['account'],
+              ),
+            ),
+          ]),
+          tab('${Routes.saver}/messages', const MessagesScreen()),
+          tab('${Routes.saver}/profile', const ProfileScreen(), [
+            over(
+              'password',
+              (_) =>
+                  const ChangePasswordScreen(backTo: '${Routes.saver}/profile'),
+            ),
+          ]),
+        ],
+      ),
     ],
   );
 });

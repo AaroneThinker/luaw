@@ -132,13 +132,55 @@ button on the Admin's home:
 - **After registering:** the customer number and account numbers, "Collect
   cash from …", and an optional phone check: the server texts a code and the
   saver reads it out. The saver chooses a password later with "Forgot
-  password" in the app.
+  password or first time?" on the sign-in screen, and signs in with their
+  customer number as the username.
 
-The saver's home screen is a placeholder for now.
+**Signing up, and forgotten passwords** (`features/auth/`), from the
+sign-in screen, with nobody signed in:
+
+- **Forgot password or first time?** The saver types their phone number
+  (the local way is fine), customer number or username; the server texts a
+  code, and they choose a new password with it. The answer is the same
+  whether or not the account exists. This is how savers registered by an
+  Admin choose their first password. Admins can use it too.
+- **New saver? Sign up** (not shown on a linked staff device): full name,
+  phone, username and password, and optionally email, national ID and two
+  photos, sent to `POST /savers/register`. The account opens in UGX: the
+  currency list needs someone signed in, so the office adds others later.
+  The saver then types the code texted to them to confirm their phone (or
+  skips it), and can sign in once the office approves the sign-up. Photos
+  the server doesn't take are reported, and the saver is told to bring the
+  ID to the office.
+
+**The saver's screens** (`features/saver/`), with tabs along the bottom:
+
+- **Home:** each account's balance, what can be withdrawn when part is
+  held for requests, a frozen or closed account said plainly, and requests
+  not yet paid out. "History" and "Withdraw" on each account. Pull down to
+  reload.
+- **History** of an account, newest first, 25 at a time ("Show older"). A
+  collection waiting for approval is marked and isn't in the balance.
+- **Monthly statement:** opening and closing balance, money in and out, and
+  every approved entry with the running balance; arrows move month by
+  month. "Save or send as PDF" downloads the PDF and opens the phone's share
+  sheet (`core/files/file_sharer.dart`, `share_plus`).
+- **Withdraw:** the requests with what happens next (approved: collect the
+  cash at the office with the code texted then), and "Call it off" while not
+  paid out. "Ask to withdraw" takes the account, the amount (commas as you
+  type, at most what is available) and what it is for, and confirms in a
+  dialog before sending.
+- **Messages:** receipts, approvals, statements and news, unread ones
+  marked, with "Mark as read", "Mark all as read", and a link to the
+  account, the statement or the requests a message is about. The tab shows
+  the unread count, checked every minute.
+- **You:** name, username, phone and email; confirming the phone with a
+  texted code; "Change password" (every other session ends); "Sign out".
+- These need a connection: nothing is kept on the phone. Without signal
+  each screen says so, with "Try again".
 
 **Next:** receipts and printing, NFC cards and QR codes (both wait for the
-POS terminal brand), then the saver's screens, fingerprint unlock and push
-notifications.
+POS terminal brand), then push notifications (the inbox is ready for them)
+and fingerprint unlock.
 
 ## Layout
 
@@ -148,13 +190,15 @@ lib/
 │   ├── api/          # Dio client for the NestJS API, token refresh
 │   ├── auth/         # session, PIN / biometric unlock (local_auth)
 │   ├── config/       # environments, flavours
+│   ├── files/        # the share sheet, for statement PDFs
+│   ├── photos/       # camera photos for registrations and sign-ups
 │   ├── storage/      # Drift (SQLite) database and the offline sync queue
 │   ├── theme/        # normal and compact (POS terminal) layouts
 │   └── utils/        # format.dart: commas in every number (amounts are strings from the API)
 ├── features/
-│   ├── auth/         # login, register (self-registration), OTP
-│   ├── saver/        # dashboard, withdraw request,
-│   │                 # transactions, statements, notifications, profile
+│   ├── auth/         # login, sign up, forgot password, PIN
+│   ├── saver/        # home, history, statements, withdraw request,
+│   │                 # messages, profile (saver_api.dart: their API calls)
 │   └── agent/        # today's list, search / scan, register saver,
 │                     # record collection, receipt, sync queue,
 │                     # cash in hand, end of day, map

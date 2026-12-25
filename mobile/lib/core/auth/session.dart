@@ -228,6 +228,15 @@ class SessionController extends Notifier<SessionState> implements TokenSource {
     }
   }
 
+  /// Reads who is signed in again, after their details changed (a phone
+  /// confirmed, say).
+  Future<void> reloadMe() async {
+    final now = state;
+    if (now is! SignedIn) return;
+    final me = await _fetchMe();
+    state = SignedIn(me, mustSetPin: now.mustSetPin && !me.hasPin);
+  }
+
   /// Signs out on the server too. A linked device stays linked.
   Future<void> signOut() async {
     final refresh = await _store.read(StoreKeys.refreshToken);
