@@ -109,6 +109,12 @@ behind the same host, or put a proxy in front.
   24 hours. A device's page deactivates it with a reason (signed out at once)
   or gives a new setup code: after a reinstall, to hand it to another Admin,
   or to bring a deactivated one back.
+- **Currencies and bank accounts** (`/admin/currencies`, Super Admin): add a
+  currency or change its name, symbol or decimals (a warning when lowering
+  decimals), and stop or start using it for new accounts. Add the bank
+  accounts Admins bank collected cash into, edit them, and hide one from
+  Admins (it stays on past handovers). Changes reload every list that uses
+  them, such as the register-a-saver form and the handover form.
 - Every other menu item shows "Coming next" until its screen is built. The
   saver portal (`/my`) is a placeholder.
 

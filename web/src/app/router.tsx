@@ -7,6 +7,7 @@ import { DevicePage } from '@/features/admin/devices/DevicePage';
 import { DevicesPage } from '@/features/admin/devices/DevicesPage';
 import { RegisterDevicePage } from '@/features/admin/devices/RegisterDevicePage';
 import { LimitsPage } from '@/features/admin/collections/LimitsPage';
+import { CurrenciesPage } from '@/features/admin/currencies/CurrenciesPage';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
 import { ReportsPage } from '@/features/admin/reports/ReportsPage';
 import { StatementPage } from '@/features/admin/reports/StatementPage';
@@ -41,6 +42,7 @@ const BUILT: Record<string, React.ReactNode> = {
   '/admin/reports': <ReportsPage />,
   '/admin/users': <StaffPage />,
   '/admin/devices': <DevicesPage />,
+  '/admin/currencies': <CurrenciesPage />,
 };
 
 /** Admin pages that aren't menu items, such as one withdrawal. */
