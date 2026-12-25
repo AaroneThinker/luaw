@@ -24,3 +24,7 @@ String sumAmounts(Iterable<String> amounts, int decimals) => fromMinorUnits(
   amounts.fold(BigInt.zero, (sum, a) => sum + toMinorUnits(a, decimals)),
   decimals,
 );
+
+/// "0", "0.00", "-0" -> true.
+bool isZeroAmount(String amount) =>
+    RegExp(r'^-?0+(\.0+)?$').hasMatch(amount.trim());

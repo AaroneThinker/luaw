@@ -49,6 +49,11 @@ class _AgentHomeScreenState extends ConsumerState<AgentHomeScreen> {
         title: const Text('LUAW Field'),
         actions: [
           IconButton(
+            tooltip: 'Cash in hand',
+            icon: const Icon(Icons.account_balance_wallet_outlined),
+            onPressed: () => context.go('/agent/cash'),
+          ),
+          IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
             onPressed: () => ref.read(sessionProvider.notifier).signOut(),
@@ -80,6 +85,15 @@ class _AgentHomeScreenState extends ConsumerState<AgentHomeScreen> {
               rows: rows,
               currencies: currencies,
               now: ref.watch(clockProvider)(),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.account_balance_wallet_outlined),
+                title: const Text('Cash in hand'),
+                subtitle: const Text('Hand over cash · End of day'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.go('/agent/cash'),
+              ),
             ),
             const SizedBox(height: 8),
             if (today.isLoading && rows.isEmpty)

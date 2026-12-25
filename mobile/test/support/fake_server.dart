@@ -217,3 +217,110 @@ Map<String, dynamic> receiptJson({
   'latitude': '0.3476',
   'longitude': '32.5825',
 };
+
+/// One row of GET /cash-in-hand.
+Map<String, dynamic> cashRow({
+  String currency = 'UGX',
+  String cashInHand = '150000',
+  String cashInHandFormatted = '150,000',
+  String awaitingConfirmation = '0',
+  String awaitingConfirmationFormatted = '0',
+}) => {
+  'agent': {'id': 'admin-1', 'fullName': 'Peter Okello'},
+  'currency': currency,
+  'collected': '250000',
+  'collectedFormatted': '250,000',
+  'handedOver': '100000',
+  'handedOverFormatted': '100,000',
+  'awaitingConfirmation': awaitingConfirmation,
+  'awaitingConfirmationFormatted': awaitingConfirmationFormatted,
+  'collectionsReversed': '0',
+  'collectionsReversedFormatted': '0',
+  'cashInHand': cashInHand,
+  'cashInHandFormatted': cashInHandFormatted,
+};
+
+/// A handover from POST or GET /cash-handovers.
+Map<String, dynamic> handoverJson({
+  String id = 'ho-1',
+  String status = 'SUBMITTED',
+  String amountFormatted = '100,000',
+  String method = 'CASH',
+  String? reference,
+  String? note,
+}) => {
+  'id': id,
+  'status': status,
+  'agent': {'id': 'admin-1', 'fullName': 'Peter Okello'},
+  'currency': 'UGX',
+  'amount': amountFormatted.replaceAll(',', ''),
+  'amountFormatted': amountFormatted,
+  'method': method,
+  'bankAccount': method == 'BANK'
+      ? {
+          'id': 'bank-1',
+          'bankName': 'Stanbic',
+          'branch': 'Kampala Road',
+          'accountNumber': '9030001234567',
+        }
+      : null,
+  'reference': reference,
+  'handedOverAt': '2026-12-24T14:00:00.000Z',
+  'reviewedAt': null,
+  'note': note,
+  'createdAt': '2026-12-24T14:00:00.000Z',
+};
+
+/// One row of GET /day-end.
+Map<String, dynamic> dayEndRow({
+  String status = 'NOT_SUBMITTED',
+  String expected = '150000',
+  String expectedFormatted = '150,000',
+  String? declared,
+  String? declaredFormatted,
+  String? difference,
+  String? differenceFormatted,
+  bool changedSinceSubmitted = false,
+  String? reviewNote,
+}) => {
+  'summaryId': declared == null ? null : 'day-1',
+  'agent': {'id': 'admin-1', 'fullName': 'Peter Okello'},
+  'currency': 'UGX',
+  'status': status,
+  'collected': '250000',
+  'collectedFormatted': '250,000',
+  'handedOver': '100000',
+  'handedOverFormatted': '100,000',
+  'collectionsReversed': '0',
+  'collectionsReversedFormatted': '0',
+  'expected': expected,
+  'expectedFormatted': expectedFormatted,
+  'declared': declared,
+  'declaredFormatted': declaredFormatted,
+  'difference': difference,
+  'differenceFormatted': differenceFormatted,
+  'changedSinceSubmitted': changedSinceSubmitted,
+  'agentNote': null,
+  'submittedAt': null,
+  'reviewNote': reviewNote,
+  'reviewedAt': null,
+};
+
+Map<String, dynamic> dayEndJson(List<Map<String, dynamic>> rows) => {
+  'date': '2026-12-25',
+  'timeZone': 'Africa/Kampala',
+  'rows': rows,
+};
+
+/// GET /bank-accounts?currency=UGX.
+const bankAccountsJson = [
+  {
+    'id': 'bank-1',
+    'currencyCode': 'UGX',
+    'bankName': 'Stanbic',
+    'branch': 'Kampala Road',
+    'accountName': 'LUAW Savings',
+    'accountNumber': '9030001234567',
+    'isActive': true,
+  },
+];

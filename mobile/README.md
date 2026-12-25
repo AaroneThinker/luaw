@@ -78,11 +78,33 @@ flutter test
 - **Home:** today's collections with their state, the day's total per
   currency, and how many are waiting to be sent.
 
+**Cash in hand and end of day** (`features/agent/cash/`), from the wallet
+button on the Admin's home:
+
+- **Cash in hand** per currency: collected, handed over, how much of that the
+  Super Admin hasn't confirmed yet, and collections reversed. The screen sends
+  waiting collections first; any still on the phone are shown on top
+  ("Plus UGX 20,000 in collections still on this phone").
+- **Hand over cash** at the office, or banked (choose the bank account and
+  enter the deposit slip number). "All of it" fills in the whole amount, and
+  more than the Admin holds is refused before sending. A confirm dialog names
+  the amount. The handover's key is made when the form opens, so a retry after
+  a dropped connection isn't saved twice.
+- **End of day** (Admins only; the Super Admin doesn't declare): the Admin
+  types the cash counted per currency (0 is allowed), with what the records
+  say shown under each box, and an optional note. The answer shows short,
+  over or balanced. It can be declared again until the Super Admin reconciles
+  it. A flagged count, or one whose records changed after it was declared,
+  says to count again.
+- **Recent handovers** with their status and the Super Admin's note.
+- These need a connection: the server has no offline queue for them, and the
+  office has signal.
+
 The saver's home screen is a placeholder for now.
 
 **Next:** registering savers in the field (offline too), receipts and
-printing, NFC cards and QR codes, cash in hand and end of day, then the
-saver's screens, fingerprint unlock and push notifications.
+printing, NFC cards and QR codes, then the saver's screens, fingerprint
+unlock and push notifications.
 
 ## Layout
 

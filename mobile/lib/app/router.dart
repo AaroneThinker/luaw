@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/auth/models.dart';
 import '../core/auth/session.dart';
+import '../features/agent/cash/cash_screen.dart';
+import '../features/agent/cash/day_end_screen.dart';
+import '../features/agent/cash/handover_screen.dart';
 import '../features/agent/collections/find_saver_screen.dart';
 import '../features/agent/collections/receipt_screen.dart';
 import '../features/agent/collections/record_collection_screen.dart';
@@ -78,6 +81,17 @@ final routerProvider = Provider<GoRouter>((ref) {
                   saverId: state.pathParameters['saverId']!,
                 ),
               ),
+            ],
+          ),
+          GoRoute(
+            path: 'cash',
+            builder: (_, _) => const CashScreen(),
+            routes: [
+              GoRoute(
+                path: 'handover',
+                builder: (_, _) => const HandoverScreen(),
+              ),
+              GoRoute(path: 'day-end', builder: (_, _) => const DayEndScreen()),
             ],
           ),
           GoRoute(
