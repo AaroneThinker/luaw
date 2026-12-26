@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small icon in the status bar: a coin with an L cut out. Android
+     draws only its shape, so it is white on transparent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M2,12a10,10 0,1 0,20 0a10,10 0,1 0,-20 0Z M9,6.5h2.6v8.4H16v2.6H9Z" />
+</vector>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The id never changes: Android keeps a channel's settings under it. -->
+    <string name="notification_channel_id" translatable="false">luaw_alerts</string>
+    <!-- Shown in the phone's notification settings for LUAW. -->
+    <string name="notification_channel_name">Savings and alerts</string>
+    <string name="notification_channel_description">Savings received, withdrawals, statements, flagged cash and news from the office</string>
+</resources>

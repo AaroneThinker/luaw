@@ -224,9 +224,13 @@ Setting it up (once, by whoever runs LUAW):
    Background Modes > Remote notifications for Runner, and upload an APNs
    key to the Firebase project.
 
-Not done yet: a notification icon of its own for Android (it uses the app
-icon) and a notification channel with heads-up importance (it uses
-Firebase's default channel).
+On Android a push shows LUAW's own white icon (a coin with an L,
+`res/drawable/ic_notification.xml`) tinted brand green, on the "Savings
+and alerts" channel (`luaw_alerts`). `MainActivity` makes that channel
+with high importance, so a push pops up over other apps with a sound;
+people can change that in the phone's settings. The names are in
+`res/values/strings.xml`, the icon, colour and channel in
+`AndroidManifest.xml`.
 
 **Staff messages** (`/agent/messages`, the same screen as the saver's):
 the bell on the Admin's home shows how many are unread. A flagged handover
