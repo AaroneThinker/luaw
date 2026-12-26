@@ -19,6 +19,10 @@ abstract final class StoreKeys {
   /// signing out: the device remains linked to its Admin.
   static const deviceId = 'device_id';
   static const deviceSecret = 'device_secret';
+
+  /// The saver's card (GET /savers/me) with their user id, so it shows
+  /// with no signal. Removed when the session ends.
+  static const saverCard = 'saver_card';
 }
 
 class DeviceSecureStore implements SecureStore {

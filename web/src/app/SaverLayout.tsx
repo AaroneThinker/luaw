@@ -1,4 +1,11 @@
-import { ArrowDownToLine, Bell, House, LogOut, UserRound } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  Bell,
+  House,
+  LogOut,
+  QrCode,
+  UserRound,
+} from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,6 +24,7 @@ const TABS = [
   { to: '/my', label: 'Home', icon: House, end: true },
   { to: '/my/withdrawals', label: 'Withdraw', icon: ArrowDownToLine },
   { to: '/my/messages', label: 'Messages', icon: Bell },
+  { to: '/my/card', label: 'My card', icon: QrCode },
 ];
 
 /**

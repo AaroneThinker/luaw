@@ -20,6 +20,7 @@ import '../features/auth/set_pin_screen.dart';
 import '../features/auth/sign_up_screen.dart';
 import '../features/auth/splash_screen.dart';
 import '../features/auth/unlock_screen.dart';
+import '../features/saver/card/card_screen.dart';
 import '../features/saver/home/saver_home_screen.dart';
 import '../features/saver/notifications/messages_screen.dart';
 import '../features/saver/profile/profile_screen.dart';
@@ -165,6 +166,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             SaverShell(location: state.matchedLocation, child: child),
         routes: [
           tab(Routes.saver, const SaverHomeScreen(), [
+            over('card', (_) => const CardScreen()),
             over(
               'accounts/:accountId',
               (s) => AccountScreen(accountId: s.pathParameters['accountId']!),

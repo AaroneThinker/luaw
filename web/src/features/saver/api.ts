@@ -61,6 +61,21 @@ export interface Message {
   createdAt: string;
 }
 
+/** GET /savers/me: the saver's card. `qrCode` only finds them; it moves no money. */
+export interface MyCard {
+  fullName: string;
+  customerNumber: string | null;
+  qrCode: string;
+}
+
+export function useMyCard() {
+  return useQuery({
+    queryKey: [...KEY, 'card'],
+    queryFn: async () => (await api.get<MyCard>('/savers/me')).data,
+    staleTime: Infinity,
+  });
+}
+
 export function useMyAccounts() {
   return useQuery({
     queryKey: [...KEY, 'accounts'],

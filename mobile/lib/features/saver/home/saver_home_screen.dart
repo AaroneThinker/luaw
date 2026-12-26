@@ -68,6 +68,18 @@ class SaverHomeScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               _OpenRequests(open),
             ],
+            const SizedBox(height: 8),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.qr_code_2),
+                title: const Text('My card'),
+                subtitle: const Text(
+                  'Show it to your collector to record your savings',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.go('/saver/card'),
+              ),
+            ),
           ],
         ),
       ),

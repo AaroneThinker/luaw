@@ -30,6 +30,13 @@ void main() {
               customerNumber: 'C-000456',
               phone: '+256772555666',
             ),
+            saverItem(
+              id: 'saver-3',
+              fullName: 'Paul Okello',
+              customerNumber: 'C-000789',
+              phone: '+256701999888',
+              status: 'SUSPENDED',
+            ),
           ]),
         ),
       );
@@ -208,6 +215,55 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(find.textContaining('No active saver matches'), findsOneWidget);
+
+    await finish(tester);
+  });
+
+  testWidgets("scanning a saver's card opens them", (tester) async {
+    await launch(tester);
+    await tester.tap(find.text('New collection'));
+    await tester.pumpAndSettle();
+
+    fakes.scanner.codes.add('QR-saver-2');
+    await tester.tap(find.text('Scan card'));
+    await tester.pumpAndSettle();
+
+    expect(fakes.scanner.scans, 1);
+    expect(find.text('Moses Kato'), findsWidgets);
+    expect(
+      find.widgetWithText(FilledButton, 'Record collection'),
+      findsOneWidget,
+    );
+
+    await finish(tester);
+  });
+
+  testWidgets('a scan says when the card is unknown or the saver inactive', (
+    tester,
+  ) async {
+    await launch(tester);
+    await tester.tap(find.text('New collection'));
+    await tester.pumpAndSettle();
+
+    // Went back from the camera: nothing happens.
+    await tester.tap(find.text('Scan card'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find the saver'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+
+    fakes.scanner.codes.add('QR-nobody');
+    await tester.tap(find.text('Scan card'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No saver with this card'), findsOneWidget);
+
+    fakes.scanner.codes.add('QR-saver-3');
+    await tester.tap(find.text('Scan card'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text("Paul Okello's account isn't active. Ask the office."),
+      findsOneWidget,
+    );
+    expect(find.text('Find the saver'), findsOneWidget);
 
     await finish(tester);
   });

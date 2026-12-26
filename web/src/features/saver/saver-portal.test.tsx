@@ -377,3 +377,37 @@ describe('messages', () => {
     );
   });
 });
+
+describe('my card', () => {
+  it('shows the QR code with the name and customer number', async () => {
+    const user = userEvent.setup();
+    setUp().on('GET /savers/me', {
+      status: 200,
+      data: {
+        fullName: 'Jane Saver',
+        customerNumber: 'C000000123',
+        qrCode: 'q-jane-123',
+      },
+    });
+    renderApp('/my', saver);
+
+    await user.click(await screen.findByRole('link', { name: 'My card' }));
+
+    const qr = await screen.findByRole('img', {
+      name: 'QR code for your savings card',
+    });
+    expect(qr).toHaveAttribute('data-qr', 'q-jane-123');
+    expect(screen.getByText('C000000123')).toBeInTheDocument();
+    expect(screen.getByText(/only finds your account/)).toBeInTheDocument();
+  });
+
+  it('says so when the card cannot load', async () => {
+    setUp().on('GET /savers/me', {
+      status: 404,
+      data: { message: 'No savings card' },
+    });
+    renderApp('/my/card', saver);
+
+    expect(await screen.findByText(/No savings card/)).toBeInTheDocument();
+  });
+});

@@ -378,6 +378,32 @@ describe('SaversService', () => {
     });
   });
 
+  describe('card', () => {
+    it('gives the saver their name, customer number and QR code', async () => {
+      prisma.user.findFirst.mockResolvedValue({
+        fullName: 'Nakato Sarah',
+        saverProfile: { customerNumber: 'C000000001', qrCode: 'q-abc' },
+      });
+
+      await expect(service.card('saver-1')).resolves.toEqual({
+        fullName: 'Nakato Sarah',
+        customerNumber: 'C000000001',
+        qrCode: 'q-abc',
+      });
+      expect(prisma.user.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'saver-1', role: 'SAVER' } }),
+      );
+    });
+
+    it('is a 404 without a saver profile', async () => {
+      prisma.user.findFirst.mockResolvedValue({
+        fullName: 'X',
+        saverProfile: null,
+      });
+      await expect(service.card('saver-1')).rejects.toThrow(NotFoundException);
+    });
+  });
+
   describe('openAccount', () => {
     it('reports a currency the saver already has', async () => {
       prisma.user.findFirst.mockResolvedValue({

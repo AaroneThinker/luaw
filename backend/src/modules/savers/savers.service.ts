@@ -255,6 +255,24 @@ export class SaversService {
     throw new NotFoundException('No saver matches this card');
   }
 
+  /** What the saver's own card shows: the QR code is only for finding them. */
+  async card(userId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, role: 'SAVER' },
+      select: {
+        fullName: true,
+        saverProfile: { select: { customerNumber: true, qrCode: true } },
+      },
+    });
+    const p = user?.saverProfile;
+    if (!user || !p?.qrCode) throw new NotFoundException('No savings card');
+    return {
+      fullName: user.fullName,
+      customerNumber: p.customerNumber,
+      qrCode: p.qrCode,
+    };
+  }
+
   /** One saver's details, with their accounts and balances. */
   async detail(id: string) {
     const user = await this.prisma.user.findFirst({

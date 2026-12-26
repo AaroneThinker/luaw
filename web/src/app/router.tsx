@@ -24,6 +24,7 @@ import { WithdrawalPage } from '@/features/admin/withdrawals/WithdrawalPage';
 import { WithdrawalsPage } from '@/features/admin/withdrawals/WithdrawalsPage';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { MyCardPage } from '@/features/saver/card/MyCardPage';
 import { SaverHomePage } from '@/features/saver/dashboard/SaverHomePage';
 import { MessagesPage } from '@/features/saver/notifications/MessagesPage';
 import { AccountPage } from '@/features/saver/transactions/AccountPage';
@@ -155,6 +156,7 @@ export const routes = [
       { path: 'withdrawals', element: <MyWithdrawalsPage /> },
       { path: 'withdrawals/new', element: <RequestWithdrawalPage /> },
       { path: 'messages', element: <MessagesPage /> },
+      { path: 'card', element: <MyCardPage /> },
     ],
   },
   { path: '*', element: <NotFound /> },

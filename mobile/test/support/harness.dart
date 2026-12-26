@@ -7,10 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:luaw/core/auth/models.dart';
 import 'package:luaw/core/auth/session.dart';
+import 'package:luaw/core/display/brightness.dart';
 import 'package:luaw/core/files/file_sharer.dart';
 import 'package:luaw/core/location/location.dart';
 import 'package:luaw/core/photos/photo_taker.dart';
 import 'package:luaw/core/push/push_client.dart';
+import 'package:luaw/core/scanning/qr_scanner.dart';
 import 'package:luaw/core/storage/local_db.dart';
 import 'package:luaw/core/storage/secure_store.dart';
 
@@ -110,6 +112,33 @@ class FakePush implements PushClient {
   String get platform => 'ANDROID';
 }
 
+/// Screen brightness, remembered: true while raised.
+class FakeScreenLight implements ScreenLight {
+  bool raised = false;
+  int raises = 0;
+
+  @override
+  Future<void> raise() async {
+    raised = true;
+    raises++;
+  }
+
+  @override
+  Future<void> restore() async => raised = false;
+}
+
+/// The camera: each scan reads the next code queued in [codes], or comes
+/// back with nothing (the person went back) when none is left.
+class FakeScanner {
+  final codes = <String>[];
+  int scans = 0;
+
+  Future<String?> scan(Object _) async {
+    scans++;
+    return codes.isEmpty ? null : codes.removeAt(0);
+  }
+}
+
 /// The time the tests run at: 25 Dec 2026, 10:30 on the phone.
 final testNow = DateTime(2026, 12, 25, 10, 30);
 
@@ -134,6 +163,8 @@ class Fakes {
   final photos = FakePhotos();
   final sharer = FakeSharer();
   final push = FakePush();
+  final light = FakeScreenLight();
+  final scanner = FakeScanner();
   DateTime now = testNow;
 
   List<Override> get overrides => [
@@ -145,6 +176,8 @@ class Fakes {
     photoTakerProvider.overrideWithValue(photos),
     fileSharerProvider.overrideWithValue(sharer),
     pushClientProvider.overrideWithValue(push),
+    screenLightProvider.overrideWithValue(light),
+    qrScanProvider.overrideWithValue(scanner.scan),
   ];
 }
 

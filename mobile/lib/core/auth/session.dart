@@ -286,5 +286,6 @@ class SessionController extends Notifier<SessionState> implements TokenSource {
   Future<void> _endLocally() async {
     _accessToken = null;
     await _store.delete(StoreKeys.refreshToken);
+    await _store.delete(StoreKeys.saverCard);
   }
 }

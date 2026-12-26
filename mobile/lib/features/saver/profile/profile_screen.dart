@@ -50,6 +50,12 @@ class ProfileScreen extends ConsumerWidget {
           if (me.phone != null) _PhoneCheck(confirmed: me.phoneVerified),
           const SizedBox(height: 16),
           OutlinedButton.icon(
+            onPressed: () => context.go('/saver/card'),
+            icon: const Icon(Icons.qr_code_2),
+            label: const Text('My card'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
             onPressed: () => context.go('/saver/profile/password'),
             icon: const Icon(Icons.lock_outline),
             label: const Text('Change password'),

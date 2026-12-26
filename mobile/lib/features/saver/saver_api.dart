@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/models.dart';
 import '../../core/auth/session.dart';
+import '../../core/storage/secure_store.dart';
 import '../../core/utils/paged.dart';
 
 /// One of the saver's accounts, from GET /accounts/me.
@@ -236,6 +239,38 @@ class Message {
   return null;
 }
 
+/// The saver's card: the app shows [qrCode] as a QR code for a collector
+/// to scan. It only finds the saver; it can't move money.
+class MyCard {
+  const MyCard({
+    required this.fullName,
+    required this.customerNumber,
+    required this.qrCode,
+    this.saved = false,
+  });
+
+  factory MyCard.fromJson(Map<String, dynamic> j, {bool saved = false}) =>
+      MyCard(
+        fullName: j['fullName'] as String,
+        customerNumber: j['customerNumber'] as String?,
+        qrCode: j['qrCode'] as String,
+        saved: saved,
+      );
+
+  final String fullName;
+  final String? customerNumber;
+  final String qrCode;
+
+  /// Shown from the copy on this phone: the server couldn't be reached.
+  final bool saved;
+
+  Map<String, dynamic> toJson() => {
+    'fullName': fullName,
+    'customerNumber': customerNumber,
+    'qrCode': qrCode,
+  };
+}
+
 /// One account's statement for one month.
 class Statement {
   const Statement({
@@ -375,6 +410,11 @@ class SaverApi {
   SaverApi(this._api);
 
   final Dio _api;
+
+  Future<MyCard> card() async {
+    final res = await _api.get<Map<String, dynamic>>('/savers/me');
+    return MyCard.fromJson(res.data!);
+  }
 
   Future<List<MyAccount>> accounts() async {
     final res = await _api.get<List<dynamic>>('/accounts/me');
@@ -570,6 +610,32 @@ final myRecentWithdrawalsProvider =
           (await ref.watch(saverApiProvider).withdrawals(null)).items,
       retry: _noRetry,
     );
+
+/// The saver's card, from the server, or from the copy kept on this phone
+/// when there is no connection. The copy belongs to whoever saved it, so
+/// another saver signing in here never sees it.
+final myCardProvider = FutureProvider.autoDispose<MyCard>((ref) async {
+  final session = ref.watch(sessionProvider);
+  final userId = session is SignedIn ? session.me.id : null;
+  final store = ref.watch(secureStoreProvider);
+  try {
+    final card = await ref.watch(saverApiProvider).card();
+    if (userId != null) {
+      await store.write(
+        StoreKeys.saverCard,
+        jsonEncode({'userId': userId, ...card.toJson()}),
+      );
+    }
+    return card;
+  } on DioException catch (e) {
+    if (e.response != null) rethrow;
+    final raw = await store.read(StoreKeys.saverCard);
+    if (raw == null) rethrow;
+    final saved = jsonDecode(raw) as Map<String, dynamic>;
+    if (saved['userId'] != userId) rethrow;
+    return MyCard.fromJson(saved, saved: true);
+  }
+}, retry: _noRetry);
 
 final decimalPlacesProvider = FutureProvider.autoDispose<Map<String, int>>(
   (ref) => ref.watch(saverApiProvider).decimalPlaces(),

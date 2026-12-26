@@ -66,6 +66,7 @@ production.
 | POST | `/savers` | Super Admin, Admin | register a saver (web or field); active at once, one account per currency. See below |
 | GET | `/savers` | Super Admin, Admin | list, newest first; `?q=` name, phone, username, email, or exact customer/account number; `?status=PENDING`; paged |
 | GET | `/savers/lookup?code=` | Super Admin, Admin | find a saver from a card: QR code, NFC UID, customer or account number |
+| GET | `/savers/me` | saver | their savings card: `{ fullName, customerNumber, qrCode }`. The app and saver portal show `qrCode` as a QR code for a collector to scan; it only finds the saver (404 if they have none) |
 | GET | `/savers/:id` | Super Admin, Admin | details, next of kin, accounts with balances |
 | POST | `/savers/:id/approve` | Super Admin, Admin | approve a pending sign-up; the saver gets an inbox notification |
 | POST | `/savers/:id/reject` | Super Admin, Admin | `{ reason }`; deactivates the sign-up (never deleted) |

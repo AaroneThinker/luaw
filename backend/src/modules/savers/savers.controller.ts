@@ -65,6 +65,17 @@ export class SaversController {
     return this.savers.lookup(query.code);
   }
 
+  /**
+   * The signed-in saver's card: name, customer number and the QR code value
+   * the app shows for a collector to scan. Declared before `:id`.
+   */
+  @ApiBearerAuth()
+  @Roles('SAVER')
+  @Get('me')
+  myCard(@CurrentUser() user: AuthUser) {
+    return this.savers.card(user.id);
+  }
+
   @ApiBearerAuth()
   @Roles('SUPER_ADMIN', 'ADMIN')
   @Get(':id')

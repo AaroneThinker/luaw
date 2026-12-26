@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/scanning/qr_scanner.dart';
 import '../../../core/storage/local_db.dart';
 import '../savers/saver_directory.dart';
 import 'field_sync.dart';
 
 /// Step 1 of a collection: find the saver in the list kept on the phone,
-/// so it works offline.
+/// so it works offline: scan the QR code on their phone's card, or search
+/// by name or number for savers without a smartphone.
 class FindSaverScreen extends ConsumerStatefulWidget {
   const FindSaverScreen({super.key});
 
@@ -42,6 +44,29 @@ class _FindSaverScreenState extends ConsumerState<FindSaverScreen> {
     if (mounted && id == _searchId) setState(() => _results = found);
   }
 
+  /// Scans the saver's card and opens them, or says why it can't.
+  Future<void> _scan() async {
+    final code = await ref.read(qrScanProvider)(context);
+    if (code == null || !mounted) return;
+    final saver = await ref.read(saverDirectoryProvider).lookup(code);
+    if (!mounted) return;
+    final problem = switch (saver?.status) {
+      null =>
+        'No saver with this card on this phone. Update the saver list from '
+            'the home screen, or search by name.',
+      'ACTIVE' => null,
+      'PENDING' => "${saver!.fullName}'s sign-up isn't approved yet.",
+      _ => "${saver!.fullName}'s account isn't active. Ask the office.",
+    };
+    if (problem == null) {
+      context.go('/agent/collect/${saver!.id}');
+    } else {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(problem)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final sync = ref.watch(fieldSyncProvider);
@@ -67,6 +92,14 @@ class _FindSaverScreenState extends ConsumerState<FindSaverScreen> {
               ),
               onChanged: _onChanged,
               onSubmitted: _search,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: OutlinedButton.icon(
+              onPressed: _scan,
+              icon: const Icon(Icons.qr_code_scanner),
+              label: const Text('Scan card'),
             ),
           ),
           Expanded(

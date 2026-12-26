@@ -62,6 +62,12 @@ flutter test
   and after the first download it only fetches what changed. Search matches
   any words of the name, the phone number typed the local way (0700 111 222),
   or the customer or account number. Only active savers show.
+- **Scan card** (`core/scanning/qr_scanner.dart`, `mobile_scanner`): the
+  camera reads the QR code on the saver's phone ("My card") and opens them
+  straight away, with no signal too, since the codes are in the saver list.
+  An unknown code says to update the saver list or search by name; a saver
+  who isn't active is named and not opened. Savers without a smartphone are
+  found by search.
 - **Recording:** find the saver, pick the account if they have more than
   one currency, type the amount (commas appear as you type), and confirm in a
   dialog that names the amount, the saver and the account. GPS is added when
@@ -180,10 +186,17 @@ sign-in screen, with nobody signed in:
   marked, with "Mark as read", "Mark all as read", and a link to the
   account, the statement or the requests a message is about. The tab shows
   the unread count, checked every minute.
+- **My card** (Home and You): a QR code from `GET /savers/me`, with the
+  saver's name and customer number to type in if a camera can't read it.
+  The screen goes to full brightness while it shows
+  (`core/display/brightness.dart`). The card only finds the saver; it
+  can't take money out.
 - **You:** name, username, phone and email; confirming the phone with a
   texted code; "Change password" (every other session ends); "Sign out".
-- These need a connection: nothing is kept on the phone. Without signal
-  each screen says so, with "Try again".
+- These need a connection: nothing is kept on the phone, except the card,
+  which is kept (with whose it is) so it shows with no signal, and removed
+  when the session ends. Without signal the other screens say so, with
+  "Try again".
 
 **Push notifications** (`core/push/`, `app/push_controller.dart`), for
 savers and staff, through Firebase Cloud Messaging:
@@ -241,8 +254,8 @@ the bell on the Admin's home shows how many are unread. A flagged handover
 or end of day opens cash in hand; reversals and news can only be read and
 marked read. One or all can be marked read.
 
-**Next:** NFC cards and QR codes, to find a saver from their savings
-card. Receipt printing is paused.
+**Not now:** NFC cards (savers show the QR code in their app instead) and
+receipt printing are both deferred.
 
 ## Layout
 
@@ -252,16 +265,18 @@ lib/
 │   ├── api/          # Dio client for the NestJS API, token refresh
 │   ├── auth/         # session, PIN unlock
 │   ├── config/       # environments, flavours
+│   ├── display/      # full brightness while a QR code shows
 │   ├── files/        # the share sheet, for statement PDFs
 │   ├── photos/       # camera photos for registrations and sign-ups
 │   ├── push/         # Firebase Cloud Messaging, off without a project
+│   ├── scanning/     # the camera reading a saver's QR code
 │   ├── storage/      # Drift (SQLite) database and the offline sync queue
 │   ├── theme/        # normal and compact (POS terminal) layouts
 │   └── utils/        # format.dart: commas in every number (amounts are strings from the API)
 ├── features/
 │   ├── auth/         # login, sign up, forgot password, PIN
 │   ├── saver/        # home, history, statements, withdraw request,
-│   │                 # messages, profile (saver_api.dart: their API calls)
+│   │                 # messages, my card, profile (saver_api.dart: their API calls)
 │   └── agent/        # today's list, search / scan, register saver,
 │                     # record collection, receipt, sync queue,
 │                     # cash in hand, end of day, map
@@ -270,7 +285,7 @@ lib/
     │                 # printer when printing returns). One implementation
     │                 # per brand, e.g. sunmi/. Choosing a brand only
     │                 # changes this folder.
-    ├── nfc/          # NFC savings cards (nfc_manager)
+    ├── nfc/          # NFC savings cards (nfc_manager), deferred
     ├── location/     # GPS for every collection and registration (geolocator)
     ├── sync/         # pushes queued records (POST /sync, see docs/api.md "Offline sync");
     │                 # downloads savers for offline use (GET /sync/savers)
@@ -318,6 +333,6 @@ dart run build_runner build
 
 Packages in use: flutter_riverpod, go_router, dio, flutter_secure_storage,
 drift (SQLite), geolocator, uuid, image_picker, share_plus, firebase_core,
-firebase_messaging.
-Planned: mobile_scanner, nfc_manager. Paused with receipt printing:
+firebase_messaging, qr_flutter, mobile_scanner, screen_brightness.
+Deferred: nfc_manager (NFC cards). Paused with receipt printing:
 esc_pos_utils / blue_thermal_printer.

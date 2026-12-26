@@ -148,9 +148,12 @@ Admin, User) in the design.
      only their own savings.
    - Register new users in the field: capture details, photo, national ID
      photo and phone number; verify the phone number with an SMS OTP.
-   - Search for users by name, phone number or account number, by
-     scanning a QR code on the user's savings card, or by tapping an NFC
-     savings card.
+   - Search for users by name, phone number or account number, or by
+     scanning the QR code the saver shows on their own phone ("My card"
+     in the mobile app and saver portal: a random code, with their name
+     and customer number). The code only identifies the saver; it moves
+     no money. Savers without a smartphone are found by search. NFC
+     savings cards are deferred.
    - Record a cash collection: select the user and currency, enter the
      amount, and confirm.
    - Saver confirmation: the user instantly receives a push notification
@@ -198,10 +201,10 @@ Admin, User) in the design.
      small terminal screens (about 5–6 inches), with large touch targets,
      a numeric keypad for amounts, few fields per screen and high-contrast
      text that is readable outdoors.
-   - Built-in scanner and NFC: use the terminal's hardware barcode/QR
-     scanner and NFC reader to identify savers from their QR or NFC
-     savings cards. Admins can issue and link a new NFC card to a saver
-     during field registration.
+   - Built-in scanner: use the terminal's hardware barcode/QR scanner (or
+     the camera) to read the QR code on the saver's phone. NFC (DEFERRED):
+     the terminal's NFC reader would identify savers from NFC savings
+     cards, which Admins would issue and link during field registration.
    - Kiosk / lock mode: the terminal can be locked to run only the savings
      app (Android lock task mode or the vendor's device-management tools),
      so Admins cannot use it for anything else. Terminals are registered
@@ -261,9 +264,8 @@ Admin, User) in the design.
     (phones); paused with receipt printing
   - Smart POS terminals: a Flutter plugin (platform channels) wrapping the
     chosen vendor's SDK for the built-in scanner (and the printer, when
-    printing returns); NFC via
-    nfc_manager; kiosk mode via Android lock task mode or the vendor's
-    device-management tools
+    printing returns); NFC via nfc_manager (deferred); kiosk mode via
+    Android lock task mode or the vendor's device-management tools
   - Responsive layouts with a compact variant for small terminal screens
   - Secure storage for tokens: flutter_secure_storage; biometrics: local_auth
 - Push notifications: Firebase Cloud Messaging (FCM), sent from NestJS via
@@ -297,16 +299,17 @@ organised by feature module in each.
 6. UI/UX design:
    - Mobile screens (User): splash, login, register, dashboard (balances per
      currency), withdraw request, transaction history,
-     statement, notifications, profile/settings.
+     statement, notifications, my card (QR code), profile/settings.
    - Mobile screens (Admin / Collector): login with PIN/biometric, today's
      collection list, search/scan user, register new user, record
      collection, receipt (on screen; printing paused), pending sync
      queue, cash in hand, end-of-day summary, map of today's collections.
    - Smart POS terminal variants of the Admin screens in a compact
-     layout, plus the NFC card linking screen (and the printed receipt
-     layout, when printing returns).
+     layout (plus the NFC card linking screen and the printed receipt
+     layout, when those return).
    - Web saver portal screens: login, dashboard (balances per currency),
-     transaction history, statements, notifications, profile.
+     transaction history, statements, notifications, my card (QR code),
+     profile.
    - Web admin screens: dashboard, user management, pending approvals,
      collections, withdrawals, cash reconciliation per Admin,
      devices, currencies, reports, users & roles,
