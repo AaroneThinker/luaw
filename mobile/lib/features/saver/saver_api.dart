@@ -163,7 +163,7 @@ const withdrawalStatusLabels = {
   'CANCELLED': 'Called off',
 };
 
-/// A message in the saver's inbox.
+/// A message in the signed-in person's inbox.
 class Message {
   const Message({
     required this.id,
@@ -222,6 +222,16 @@ class Message {
   }
   if (accountId is String) {
     return (to: '/saver/accounts/$accountId', label: 'See the account');
+  }
+  return null;
+}
+
+/// The screen a staff member's message or push is about: a flagged
+/// handover or end of day opens their cash in hand. Reversals and news
+/// have no screen in the app.
+({String to, String label})? staffLink(Map<String, dynamic> data) {
+  if (data['handoverId'] is String || data['summaryId'] is String) {
+    return (to: '/agent/cash', label: 'See cash in hand');
   }
   return null;
 }

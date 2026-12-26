@@ -9,6 +9,7 @@ import '../../../core/storage/local_db.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/utils/money.dart';
+import '../../saver/saver_api.dart' show unreadCountProvider;
 import '../collections/collections_repo.dart';
 import '../collections/field_sync.dart';
 import '../registrations/register_saver_screen.dart' show registrationStatus;
@@ -51,11 +52,22 @@ class _AgentHomeScreenState extends ConsumerState<AgentHomeScreen> {
     final registrationsWaiting = registrations
         .where((r) => r.state == RegistrationState.waiting)
         .length;
+    final unread = ref.watch(unreadCountProvider).value ?? 0;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('LUAW Field'),
         actions: [
+          IconButton(
+            tooltip: unread > 0 ? 'Messages, $unread unread' : 'Messages',
+            icon: unread > 0
+                ? Badge(
+                    label: Text('$unread'),
+                    child: const Icon(Icons.notifications_outlined),
+                  )
+                : const Icon(Icons.notifications_outlined),
+            onPressed: () => context.go('/agent/messages'),
+          ),
           IconButton(
             tooltip: 'Cash in hand',
             icon: const Icon(Icons.account_balance_wallet_outlined),

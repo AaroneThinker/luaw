@@ -17,12 +17,7 @@ final messengerKeyProvider = Provider<GlobalKey<ScaffoldMessengerState>>(
 
 /// The screen a push is about, for [role].
 String pushRoute(PushNote note, Role role) {
-  if (role.isStaff) {
-    return switch (note.type) {
-      'cash_handover_flagged' || 'day_end_flagged' => '/agent/cash',
-      _ => '/agent',
-    };
-  }
+  if (role.isStaff) return staffLink(note.data)?.to ?? '/agent/messages';
   return saverLink(note.data)?.to ?? '/saver/messages';
 }
 
@@ -33,7 +28,7 @@ String pushRoute(PushNote note, Role role) {
 /// - before sign-out, removes it from the API and ends it on the phone, so
 ///   nothing more arrives here, even with no signal at that moment;
 /// - a push that arrives while the app is open is shown at the bottom,
-///   and the saver's balances and unread count reload;
+///   the unread count reloads, and for a saver the balances too;
 /// - a tapped push opens its screen, once the person is signed in, and is
 ///   marked read.
 class PushController {
@@ -140,9 +135,9 @@ class PushController {
     if (!_ref.mounted) return;
     final session = _ref.read(sessionProvider);
     if (session is! SignedIn) return;
+    _ref.invalidate(unreadCountProvider);
     if (!session.me.role.isStaff) {
       _ref
-        ..invalidate(unreadCountProvider)
         ..invalidate(myAccountsProvider)
         ..invalidate(myRecentWithdrawalsProvider);
     }

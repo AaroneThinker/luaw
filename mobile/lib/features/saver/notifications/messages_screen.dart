@@ -8,11 +8,16 @@ import '../saver_api.dart';
 import '../saver_shell.dart';
 
 /// Where a message leads, from the ids it carries.
-({String to, String label})? linkFor(Message m) => saverLink(m.data);
+({String to, String label})? linkFor(Message m, {bool staff = false}) =>
+    staff ? staffLink(m.data) : saverLink(m.data);
 
-/// The saver's messages: receipts, approvals, statements and news.
+/// The signed-in person's messages. For a saver: receipts, approvals,
+/// statements and news, as a tab. For staff ([staff]): flagged cash,
+/// reversals and news, over the home screen.
 class MessagesScreen extends ConsumerStatefulWidget {
-  const MessagesScreen({super.key});
+  const MessagesScreen({super.key, this.staff = false});
+
+  final bool staff;
 
   @override
   ConsumerState<MessagesScreen> createState() => _MessagesScreenState();
@@ -97,15 +102,18 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
               child: Text(
                 _unread > 0
                     ? '$_unread unread'
+                    : widget.staff
+                    ? 'Flagged cash, reversals and news from the office.'
                     : 'Receipts, approvals and news from the office.',
               ),
             ),
         ],
         itemBuilder: (context, m) => _MessageCard(
           m,
+          link: linkFor(m, staff: widget.staff),
           onOpen: () {
             _markRead(m);
-            final link = linkFor(m);
+            final link = linkFor(m, staff: widget.staff);
             if (link != null) context.go(link.to);
           },
           onRead: () => _markRead(m),
@@ -116,9 +124,15 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
 }
 
 class _MessageCard extends StatelessWidget {
-  const _MessageCard(this.m, {required this.onOpen, required this.onRead});
+  const _MessageCard(
+    this.m, {
+    required this.link,
+    required this.onOpen,
+    required this.onRead,
+  });
 
   final Message m;
+  final ({String to, String label})? link;
   final VoidCallback onOpen;
   final VoidCallback onRead;
 
@@ -126,7 +140,7 @@ class _MessageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final link = linkFor(m);
+    final link = this.link;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       color: m.read ? null : scheme.primaryContainer.withValues(alpha: 0.35),

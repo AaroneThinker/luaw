@@ -96,22 +96,31 @@ void main() {
       );
     });
 
-    test('staff go to their cash for flags, otherwise home', () {
+    test('staff go to their cash for flags, otherwise their messages', () {
       expect(
-        pushRoute(note({'type': 'day_end_flagged'}), Role.admin),
+        pushRoute(
+          note({'type': 'day_end_flagged', 'summaryId': 's', 'date': 'd'}),
+          Role.admin,
+        ),
         '/agent/cash',
       );
       expect(
-        pushRoute(note({'type': 'cash_handover_flagged'}), Role.admin),
+        pushRoute(
+          note({'type': 'cash_handover_flagged', 'handoverId': 'h'}),
+          Role.admin,
+        ),
         '/agent/cash',
       );
       expect(
-        pushRoute(note({'type': 'reversal_approved'}), Role.admin),
-        '/agent',
+        pushRoute(
+          note({'type': 'reversal_approved', 'reversalId': 'r'}),
+          Role.admin,
+        ),
+        '/agent/messages',
       );
       expect(
         pushRoute(note({'type': 'announcement'}), Role.superAdmin),
-        '/agent',
+        '/agent/messages',
       );
     });
   });
@@ -286,7 +295,12 @@ void main() {
       ..on('POST /notifications/me/n-7/read', const Reply(204));
     fakes.push.launch = const PushNote(
       title: 'Count flagged',
-      data: {'type': 'day_end_flagged', 'notificationId': 'n-7'},
+      data: {
+        'type': 'day_end_flagged',
+        'notificationId': 'n-7',
+        'summaryId': 's-1',
+        'date': '2026-12-24',
+      },
     );
     await launch(tester);
     expect(find.text('Cash in hand'), findsNothing);

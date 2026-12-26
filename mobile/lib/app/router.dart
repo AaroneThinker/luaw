@@ -139,6 +139,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           GoRoute(
+            path: 'messages',
+            builder: (_, _) => const MessagesScreen(staff: true),
+          ),
+          GoRoute(
             path: 'register',
             builder: (_, state) =>
                 RegisterSaverScreen(again: state.uri.queryParameters['again']),

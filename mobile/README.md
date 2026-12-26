@@ -194,10 +194,10 @@ savers and staff, through Firebase Cloud Messaging:
   itself (the API sends a title and text). Tapping it opens what it is
   about and marks the message read: a saver's withdrawal requests, a
   month's statement, an account, or their messages; staff go to their
-  cash for a flagged handover or count, otherwise home. A tap on a locked
-  staff device opens its screen after the PIN.
-- **With the app open**, it shows at the bottom with "Open", and a saver's
-  balances and unread count reload.
+  cash for a flagged handover or count, otherwise their messages. A tap
+  on a locked staff device opens its screen after the PIN.
+- **With the app open**, it shows at the bottom with "Open", and the unread
+  count reloads (for a saver, the balances too).
 - Refused permission, no Google Play services, or no Firebase project in
   the build: the app works on without push.
 
@@ -228,8 +228,13 @@ Not done yet: a notification icon of its own for Android (it uses the app
 icon) and a notification channel with heads-up importance (it uses
 Firebase's default channel).
 
+**Staff messages** (`/agent/messages`, the same screen as the saver's):
+the bell on the Admin's home shows how many are unread. A flagged handover
+or end of day opens cash in hand; reversals and news can only be read and
+marked read. One or all can be marked read.
+
 **Next:** receipts and printing, NFC cards and QR codes (both wait for the
-POS terminal brand), then fingerprint unlock.
+POS terminal brand).
 
 ## Layout
 
