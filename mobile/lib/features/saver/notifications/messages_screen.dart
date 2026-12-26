@@ -8,23 +8,7 @@ import '../saver_api.dart';
 import '../saver_shell.dart';
 
 /// Where a message leads, from the ids it carries.
-({String to, String label})? linkFor(Message m) {
-  final accountId = m.data['accountId'];
-  final month = m.data['month'];
-  if (m.data['withdrawalId'] is String) {
-    return (to: '/saver/withdrawals', label: 'See your requests');
-  }
-  if (accountId is String && month is String) {
-    return (
-      to: '/saver/accounts/$accountId/statement?month=$month',
-      label: 'Open the statement',
-    );
-  }
-  if (accountId is String) {
-    return (to: '/saver/accounts/$accountId', label: 'See the account');
-  }
-  return null;
-}
+({String to, String label})? linkFor(Message m) => saverLink(m.data);
 
 /// The saver's messages: receipts, approvals, statements and news.
 class MessagesScreen extends ConsumerStatefulWidget {

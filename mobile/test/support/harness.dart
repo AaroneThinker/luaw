@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -9,6 +10,7 @@ import 'package:luaw/core/auth/session.dart';
 import 'package:luaw/core/files/file_sharer.dart';
 import 'package:luaw/core/location/location.dart';
 import 'package:luaw/core/photos/photo_taker.dart';
+import 'package:luaw/core/push/push_client.dart';
 import 'package:luaw/core/storage/local_db.dart';
 import 'package:luaw/core/storage/secure_store.dart';
 
@@ -55,6 +57,59 @@ class FakeSharer implements FileSharer {
   }) async => shared.add((fileName, bytes.length));
 }
 
+/// Push on a phone, driven by the test: [allowed] is the answer to the
+/// permission prompt, [tokenNow] the current token; [deliver], [tap] and
+/// [refresh] act like Firebase.
+class FakePush implements PushClient {
+  bool allowed = true;
+  String? tokenNow = 'push-1';
+  PushNote? launch;
+  int starts = 0;
+  int deleted = 0;
+  final _tokens = StreamController<String>.broadcast();
+  final _received = StreamController<PushNote>.broadcast();
+  final _opened = StreamController<PushNote>.broadcast();
+
+  void refresh(String token) {
+    tokenNow = token;
+    _tokens.add(token);
+  }
+
+  void deliver(PushNote note) => _received.add(note);
+  void tap(PushNote note) => _opened.add(note);
+
+  @override
+  Future<bool> start() async {
+    starts++;
+    return allowed;
+  }
+
+  @override
+  Future<String?> token() async => tokenNow;
+  @override
+  Stream<String> get tokenChanges => _tokens.stream;
+  @override
+  Stream<PushNote> get received => _received.stream;
+  @override
+  Stream<PushNote> get opened => _opened.stream;
+
+  @override
+  Future<PushNote?> launchedFrom() async {
+    final first = launch;
+    launch = null;
+    return first;
+  }
+
+  @override
+  Future<void> deleteToken() async {
+    deleted++;
+    tokenNow = 'push-${deleted + 1}';
+  }
+
+  @override
+  String get platform => 'ANDROID';
+}
+
 /// The time the tests run at: 25 Dec 2026, 10:30 on the phone.
 final testNow = DateTime(2026, 12, 25, 10, 30);
 
@@ -78,6 +133,7 @@ class Fakes {
   final location = FakeLocation();
   final photos = FakePhotos();
   final sharer = FakeSharer();
+  final push = FakePush();
   DateTime now = testNow;
 
   List<Override> get overrides => [
@@ -88,6 +144,7 @@ class Fakes {
     clockProvider.overrideWithValue(() => now),
     photoTakerProvider.overrideWithValue(photos),
     fileSharerProvider.overrideWithValue(sharer),
+    pushClientProvider.overrideWithValue(push),
   ];
 }
 

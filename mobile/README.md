@@ -22,6 +22,9 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
 computer running the API as seen from the Android emulator. On a real phone,
 use the computer's address on the network, or the hosted API.
 
+Push notifications need a Firebase project; without one the app runs with
+push off. See "Push notifications" below for the `--dart-define`s.
+
 Checks (CI runs the same, in `.github/workflows/mobile.yml`):
 
 ```sh
@@ -178,9 +181,55 @@ sign-in screen, with nobody signed in:
 - These need a connection: nothing is kept on the phone. Without signal
   each screen says so, with "Try again".
 
+**Push notifications** (`core/push/`, `app/push_controller.dart`), for
+savers and staff, through Firebase Cloud Messaging:
+
+- **After sign-in** the app asks to show notifications (Android 13+, iOS)
+  and sends this phone's token to `POST /notifications/me/devices`, again
+  whenever Firebase replaces it (removing the old one). Whoever signs in
+  last on a phone gets its pushes.
+- **Before sign-out** it removes the token from the API and ends it on the
+  phone, so nothing more arrives here, even with no signal at that moment.
+- **With the app closed or in the background**, the phone shows the push
+  itself (the API sends a title and text). Tapping it opens what it is
+  about and marks the message read: a saver's withdrawal requests, a
+  month's statement, an account, or their messages; staff go to their
+  cash for a flagged handover or count, otherwise home. A tap on a locked
+  staff device opens its screen after the PIN.
+- **With the app open**, it shows at the bottom with "Open", and a saver's
+  balances and unread count reload.
+- Refused permission, no Google Play services, or no Firebase project in
+  the build: the app works on without push.
+
+Setting it up (once, by whoever runs LUAW):
+
+1. Create a Firebase project and add an Android app (package
+   `com.luaw.luaw`, see `android/app/build.gradle.kts`) and an iOS app.
+2. Build with the project's public settings (not secrets: every installed
+   app carries them, so there are no config files in the code):
+
+   ```sh
+   flutter build apk \
+     --dart-define=FIREBASE_API_KEY=... \
+     --dart-define=FIREBASE_PROJECT_ID=... \
+     --dart-define=FIREBASE_MESSAGING_SENDER_ID=... \
+     --dart-define=FIREBASE_ANDROID_APP_ID=1:...:android:... \
+     --dart-define=FIREBASE_IOS_APP_ID=1:...:ios:... \
+     --dart-define=FIREBASE_IOS_BUNDLE_ID=...
+   ```
+
+3. Give the API a service account key: `FIREBASE_CREDENTIALS_FILE` (see
+   `docs/api.md`, Notifications).
+4. iOS, on a Mac: in Xcode turn on the Push Notifications capability and
+   Background Modes > Remote notifications for Runner, and upload an APNs
+   key to the Firebase project.
+
+Not done yet: a notification icon of its own for Android (it uses the app
+icon) and a notification channel with heads-up importance (it uses
+Firebase's default channel).
+
 **Next:** receipts and printing, NFC cards and QR codes (both wait for the
-POS terminal brand), then push notifications (the inbox is ready for them)
-and fingerprint unlock.
+POS terminal brand), then fingerprint unlock.
 
 ## Layout
 
@@ -192,6 +241,7 @@ lib/
 │   ├── config/       # environments, flavours
 │   ├── files/        # the share sheet, for statement PDFs
 │   ├── photos/       # camera photos for registrations and sign-ups
+│   ├── push/         # Firebase Cloud Messaging, off without a project
 │   ├── storage/      # Drift (SQLite) database and the offline sync queue
 │   ├── theme/        # normal and compact (POS terminal) layouts
 │   └── utils/        # format.dart: commas in every number (amounts are strings from the API)

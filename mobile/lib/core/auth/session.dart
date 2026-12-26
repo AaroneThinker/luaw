@@ -17,6 +17,13 @@ final sessionProvider = NotifierProvider<SessionController, SessionState>(
 );
 
 /// The API client, signed in as the current user.
+/// Work to do while still signed in, just before signing out: push
+/// notifications add stopping pushes to this phone. Each gets a few seconds
+/// and a failure doesn't stop the sign-out.
+final signOutHooksProvider = Provider<List<Future<void> Function()>>(
+  (ref) => [],
+);
+
 final apiProvider = Provider<Dio>(
   (ref) => ref.watch(sessionProvider.notifier).api,
 );
@@ -239,6 +246,13 @@ class SessionController extends Notifier<SessionState> implements TokenSource {
 
   /// Signs out on the server too. A linked device stays linked.
   Future<void> signOut() async {
+    for (final hook in ref.read(signOutHooksProvider)) {
+      try {
+        await hook().timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // Offline, say: sign out anyway.
+      }
+    }
     final refresh = await _store.read(StoreKeys.refreshToken);
     if (refresh != null) {
       try {

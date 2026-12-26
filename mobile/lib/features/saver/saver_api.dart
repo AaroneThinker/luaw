@@ -206,6 +206,26 @@ class Message {
   );
 }
 
+/// The screen a message or push notification is about, from the ids it
+/// carries: the withdrawal requests, a month's statement, or an account.
+({String to, String label})? saverLink(Map<String, dynamic> data) {
+  final accountId = data['accountId'];
+  final month = data['month'];
+  if (data['withdrawalId'] is String) {
+    return (to: '/saver/withdrawals', label: 'See your requests');
+  }
+  if (accountId is String && month is String) {
+    return (
+      to: '/saver/accounts/$accountId/statement?month=$month',
+      label: 'Open the statement',
+    );
+  }
+  if (accountId is String) {
+    return (to: '/saver/accounts/$accountId', label: 'See the account');
+  }
+  return null;
+}
+
 /// One account's statement for one month.
 class Statement {
   const Statement({
