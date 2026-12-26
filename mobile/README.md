@@ -5,9 +5,11 @@ One role-based Flutter app for Android and iOS:
 - **Savers** see their own balances, history, statements and notifications, and
   send withdrawal requests. They never pay in through the app: all savings are
   cash collected by Admins.
-- **Admins / Field Agents** collect cash in the field, register savers, print
-  receipts and work offline. This side must also run on **Android smart POS
-  terminals** (brand not chosen yet).
+- **Admins / Field Agents** collect cash in the field, register savers and
+  work offline, on ordinary Android phones or **Android smart POS
+  terminals** (brand not chosen yet). Receipts are digital only for now:
+  the saver gets each one by SMS, push and in-app message; printing is
+  paused.
 
 ## Running it
 
@@ -77,7 +79,9 @@ flutter test
   reason until the Admin removes it.
 - **Receipt:** receipt number, saver, account, amount, new balance, who
   collected it and when. Above a limit it says it waits for the Super
-  Admin's approval, with no new balance. Printing comes in a later slice.
+  Admin's approval, with no new balance. Nothing is printed: receipt
+  printing is paused, and the saver gets the receipt by SMS, push and
+  in-app message.
 - **Home:** today's collections with their state, the day's total per
   currency, and how many are waiting to be sent.
 
@@ -237,8 +241,8 @@ the bell on the Admin's home shows how many are unread. A flagged handover
 or end of day opens cash in hand; reversals and news can only be read and
 marked read. One or all can be marked read.
 
-**Next:** receipts and printing, NFC cards and QR codes (both wait for the
-POS terminal brand).
+**Next:** NFC cards and QR codes, to find a saver from their savings
+card. Receipt printing is paused.
 
 ## Layout
 
@@ -246,7 +250,7 @@ POS terminal brand).
 lib/
 ├── core/
 │   ├── api/          # Dio client for the NestJS API, token refresh
-│   ├── auth/         # session, PIN / biometric unlock (local_auth)
+│   ├── auth/         # session, PIN unlock
 │   ├── config/       # environments, flavours
 │   ├── files/        # the share sheet, for statement PDFs
 │   ├── photos/       # camera photos for registrations and sign-ups
@@ -262,10 +266,10 @@ lib/
 │                     # record collection, receipt, sync queue,
 │                     # cash in hand, end of day, map
 └── services/
-    ├── pos/          # ONE interface for terminal hardware (printer, scanner,
-    │                 # kiosk). One implementation per brand, e.g. sunmi/.
-    │                 # Choosing a brand only changes this folder.
-    ├── printing/     # receipt layout (58 mm) + Bluetooth printers on phones
+    ├── pos/          # ONE interface for terminal hardware (scanner, kiosk;
+    │                 # printer when printing returns). One implementation
+    │                 # per brand, e.g. sunmi/. Choosing a brand only
+    │                 # changes this folder.
     ├── nfc/          # NFC savings cards (nfc_manager)
     ├── location/     # GPS for every collection and registration (geolocator)
     ├── sync/         # pushes queued records (POST /sync, see docs/api.md "Offline sync");
@@ -275,7 +279,7 @@ lib/
 
 ## Numbers
 
-Every number on screen and on printed receipts separates thousands with
+Every number on screen and in messages separates thousands with
 commas. Use [`lib/core/utils/format.dart`](lib/core/utils/format.dart), never
 your own code:
 
@@ -313,6 +317,7 @@ dart run build_runner build
 ```
 
 Packages in use: flutter_riverpod, go_router, dio, flutter_secure_storage,
-drift (SQLite), geolocator, uuid.
-Planned: local_auth, mobile_scanner, nfc_manager,
-esc_pos_utils / blue_thermal_printer, firebase_messaging.
+drift (SQLite), geolocator, uuid, image_picker, share_plus, firebase_core,
+firebase_messaging.
+Planned: mobile_scanner, nfc_manager. Paused with receipt printing:
+esc_pos_utils / blue_thermal_printer.

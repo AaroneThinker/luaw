@@ -22,9 +22,11 @@ Savings Management System made of two connected parts:
 === BUSINESS CONTEXT ===
 The system helps a Super Admin and Admins collect and manage people's
 savings. Admins travel to users in the field, collect cash savings and
-record them immediately on their mobile devices or smart POS terminals,
-printing a receipt on the spot. Savers never send money to the
-administrator themselves: every saving is hand-picked in cash by an
+record them immediately on their mobile devices or smart POS terminals.
+The saver gets a digital receipt on the spot (push notification, in-app
+message and SMS); printed receipts are paused for now, and the record is
+kept on both the saver's and the Admin's side. Savers never send money
+to the administrator themselves: every saving is hand-picked in cash by an
 Admin / Collector, who enters the amount picked up. When a collection is
 recorded, the user's account balance is updated to the new current
 amount and the user is notified on their phone straight away.
@@ -154,9 +156,12 @@ Admin, User) in the design.
    - Saver confirmation: the user instantly receives a push notification
      and/or SMS with the amount, new balance and receipt number, so every
      collection is confirmed by the saver.
-   - Receipts: digital receipt (SMS/in-app), printed on the built-in
-     printer when running on a smart POS terminal, or optionally on a
-     Bluetooth thermal printer when running on a phone.
+   - Receipts: digital only for now: the saver gets the receipt by push
+     notification, in-app message and SMS, and the Admin sees it on the
+     device and in the web portal. No paper is printed. Printing (on a
+     smart POS terminal's built-in printer, or a Bluetooth thermal printer
+     on a phone) is paused and may return in a later phase; see section
+     10.
    - Offline mode: collections and registrations are saved on the device
      when there is no network and synced automatically when connection
      returns. Each record has a unique ID so it is never saved twice
@@ -181,11 +186,13 @@ Admin, User) in the design.
      terminals. Design for one chosen terminal brand first
      ([chosen brand, e.g. Sunmi]), keeping the hardware code behind an
      interface so other brands (PAX, Telpo, Nexgo) can be added later.
-   - Receipt printing: use the terminal's built-in thermal printer through
-     the vendor's printer SDK (wrapped in a small Flutter plugin) instead
-     of a Bluetooth printer. Receipt layout fits 58 mm paper: logo, receipt
-     number, saver name and account number, amount and currency, new
-     balance, date/time, Admin name, and a QR code for verification.
+   - Receipt printing (PAUSED: receipts are digital only for now; kept
+     here for when printing returns): use the terminal's built-in thermal
+     printer through the vendor's printer SDK (wrapped in a small Flutter
+     plugin) instead of a Bluetooth printer. Receipt layout fits 58 mm
+     paper: logo, receipt number, saver name and account number, amount
+     and currency, new balance, date/time, Admin name, and a QR code for
+     verification.
      Support reprinting a receipt and handle "out of paper" errors.
    - Compact layout: field-collection screens use a compact layout for
      small terminal screens (about 5–6 inches), with large touch targets,
@@ -251,9 +258,10 @@ Admin, User) in the design.
   - Offline storage: Drift (SQLite) for local data and the sync queue
   - Location: geolocator package; QR scanning: mobile_scanner
   - Bluetooth thermal printing: esc_pos / blue_thermal_printer packages
-    (phones)
+    (phones); paused with receipt printing
   - Smart POS terminals: a Flutter plugin (platform channels) wrapping the
-    chosen vendor's SDK for the built-in printer and scanner; NFC via
+    chosen vendor's SDK for the built-in scanner (and the printer, when
+    printing returns); NFC via
     nfc_manager; kiosk mode via Android lock task mode or the vendor's
     device-management tools
   - Responsive layouts with a compact variant for small terminal screens
@@ -292,11 +300,11 @@ organised by feature module in each.
      statement, notifications, profile/settings.
    - Mobile screens (Admin / Collector): login with PIN/biometric, today's
      collection list, search/scan user, register new user, record
-     collection, receipt (share/print), pending sync queue, cash in hand,
-     end-of-day summary, map of today's collections.
+     collection, receipt (on screen; printing paused), pending sync
+     queue, cash in hand, end-of-day summary, map of today's collections.
    - Smart POS terminal variants of the Admin screens in a compact
-     layout, plus the printed receipt layout and the NFC card linking
-     screen.
+     layout, plus the NFC card linking screen (and the printed receipt
+     layout, when printing returns).
    - Web saver portal screens: login, dashboard (balances per currency),
      transaction history, statements, notifications, profile.
    - Web admin screens: dashboard, user management, pending approvals,
