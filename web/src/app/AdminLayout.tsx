@@ -1,6 +1,6 @@
 import { LogOut, Menu, X } from 'lucide-react';
 import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { NavLink, useNavigate } from 'react-router';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { ROLE_LABELS, useAuth, useMe } from '@/features/auth/auth';
 import { cn } from '@/lib/utils';
+import { PageOutlet } from './PageOutlet';
 import { navFor } from './admin-nav';
 
 function initials(name: string) {
@@ -136,7 +137,7 @@ export function AdminLayout() {
           </DropdownMenu>
         </header>
         <main className="flex-1 p-4 sm:p-6">
-          <Outlet />
+          <PageOutlet />
         </main>
       </div>
     </div>

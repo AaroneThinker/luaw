@@ -6,7 +6,7 @@ import {
   QrCode,
   UserRound,
 } from 'lucide-react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { NavLink, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -19,6 +19,7 @@ import {
 import { useAuth, useMe } from '@/features/auth/auth';
 import { useUnreadCount } from '@/features/saver/api';
 import { cn } from '@/lib/utils';
+import { PageOutlet } from './PageOutlet';
 
 const TABS = [
   { to: '/my', label: 'Home', icon: House, end: true },
@@ -107,7 +108,7 @@ export function SaverLayout() {
         </nav>
       </header>
       <main className="mx-auto max-w-4xl p-4 sm:p-6">
-        <Outlet />
+        <PageOutlet />
       </main>
     </div>
   );

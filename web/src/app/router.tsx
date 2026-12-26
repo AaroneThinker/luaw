@@ -1,40 +1,130 @@
 import { createBrowserRouter } from 'react-router';
-import { AuditLogPage } from '@/features/admin/audit-log/AuditLogPage';
-import { ApprovalsPage } from '@/features/admin/approvals/ApprovalsPage';
-import { CashPage } from '@/features/admin/cash-reconciliation/CashPage';
-import { CollectionPage } from '@/features/admin/collections/CollectionPage';
-import { CollectionsPage } from '@/features/admin/collections/CollectionsPage';
-import { DevicePage } from '@/features/admin/devices/DevicePage';
-import { DevicesPage } from '@/features/admin/devices/DevicesPage';
-import { RegisterDevicePage } from '@/features/admin/devices/RegisterDevicePage';
-import { LimitsPage } from '@/features/admin/collections/LimitsPage';
-import { CurrenciesPage } from '@/features/admin/currencies/CurrenciesPage';
-import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
-import { ReportsPage } from '@/features/admin/reports/ReportsPage';
-import { StatementPage } from '@/features/admin/reports/StatementPage';
-import { RegisterSaverPage } from '@/features/admin/savers/RegisterSaverPage';
-import { SaverPage } from '@/features/admin/savers/SaverPage';
-import { SaversPage } from '@/features/admin/savers/SaversPage';
-import { ReversalPage } from '@/features/admin/reversals/ReversalPage';
-import { ReversalsPage } from '@/features/admin/reversals/ReversalsPage';
-import { AddAdminPage } from '@/features/admin/users/AddAdminPage';
-import { StaffMemberPage } from '@/features/admin/users/StaffMemberPage';
-import { StaffPage } from '@/features/admin/users/StaffPage';
-import { WithdrawalPage } from '@/features/admin/withdrawals/WithdrawalPage';
-import { WithdrawalsPage } from '@/features/admin/withdrawals/WithdrawalsPage';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
-import { MyCardPage } from '@/features/saver/card/MyCardPage';
-import { SaverHomePage } from '@/features/saver/dashboard/SaverHomePage';
-import { MessagesPage } from '@/features/saver/notifications/MessagesPage';
-import { AccountPage } from '@/features/saver/transactions/AccountPage';
-import { RequestWithdrawalPage } from '@/features/saver/withdraw-request/RequestWithdrawalPage';
-import { MyWithdrawalsPage } from '@/features/saver/withdraw-request/MyWithdrawalsPage';
 import { ADMIN_NAV } from './admin-nav';
 import { AdminLayout } from './AdminLayout';
 import { SaverLayout } from './SaverLayout';
 import { HomeRedirect, RequireUser } from './guards';
+import { lazyPage } from './lazy-page';
 import { NotFound } from './NotFound';
+
+// Each page downloads the first time it is opened (see lazy-page.ts).
+const AuditLogPage = lazyPage(
+  () => import('@/features/admin/audit-log/AuditLogPage'),
+  'AuditLogPage',
+);
+const ApprovalsPage = lazyPage(
+  () => import('@/features/admin/approvals/ApprovalsPage'),
+  'ApprovalsPage',
+);
+const CashPage = lazyPage(
+  () => import('@/features/admin/cash-reconciliation/CashPage'),
+  'CashPage',
+);
+const CollectionPage = lazyPage(
+  () => import('@/features/admin/collections/CollectionPage'),
+  'CollectionPage',
+);
+const CollectionsPage = lazyPage(
+  () => import('@/features/admin/collections/CollectionsPage'),
+  'CollectionsPage',
+);
+const DevicePage = lazyPage(
+  () => import('@/features/admin/devices/DevicePage'),
+  'DevicePage',
+);
+const DevicesPage = lazyPage(
+  () => import('@/features/admin/devices/DevicesPage'),
+  'DevicesPage',
+);
+const RegisterDevicePage = lazyPage(
+  () => import('@/features/admin/devices/RegisterDevicePage'),
+  'RegisterDevicePage',
+);
+const LimitsPage = lazyPage(
+  () => import('@/features/admin/collections/LimitsPage'),
+  'LimitsPage',
+);
+const CurrenciesPage = lazyPage(
+  () => import('@/features/admin/currencies/CurrenciesPage'),
+  'CurrenciesPage',
+);
+const DashboardPage = lazyPage(
+  () => import('@/features/admin/dashboard/DashboardPage'),
+  'DashboardPage',
+);
+const ReportsPage = lazyPage(
+  () => import('@/features/admin/reports/ReportsPage'),
+  'ReportsPage',
+);
+const StatementPage = lazyPage(
+  () => import('@/features/admin/reports/StatementPage'),
+  'StatementPage',
+);
+const RegisterSaverPage = lazyPage(
+  () => import('@/features/admin/savers/RegisterSaverPage'),
+  'RegisterSaverPage',
+);
+const SaverPage = lazyPage(
+  () => import('@/features/admin/savers/SaverPage'),
+  'SaverPage',
+);
+const SaversPage = lazyPage(
+  () => import('@/features/admin/savers/SaversPage'),
+  'SaversPage',
+);
+const ReversalPage = lazyPage(
+  () => import('@/features/admin/reversals/ReversalPage'),
+  'ReversalPage',
+);
+const ReversalsPage = lazyPage(
+  () => import('@/features/admin/reversals/ReversalsPage'),
+  'ReversalsPage',
+);
+const AddAdminPage = lazyPage(
+  () => import('@/features/admin/users/AddAdminPage'),
+  'AddAdminPage',
+);
+const StaffMemberPage = lazyPage(
+  () => import('@/features/admin/users/StaffMemberPage'),
+  'StaffMemberPage',
+);
+const StaffPage = lazyPage(
+  () => import('@/features/admin/users/StaffPage'),
+  'StaffPage',
+);
+const WithdrawalPage = lazyPage(
+  () => import('@/features/admin/withdrawals/WithdrawalPage'),
+  'WithdrawalPage',
+);
+const WithdrawalsPage = lazyPage(
+  () => import('@/features/admin/withdrawals/WithdrawalsPage'),
+  'WithdrawalsPage',
+);
+const MyCardPage = lazyPage(
+  () => import('@/features/saver/card/MyCardPage'),
+  'MyCardPage',
+);
+const SaverHomePage = lazyPage(
+  () => import('@/features/saver/dashboard/SaverHomePage'),
+  'SaverHomePage',
+);
+const MessagesPage = lazyPage(
+  () => import('@/features/saver/notifications/MessagesPage'),
+  'MessagesPage',
+);
+const AccountPage = lazyPage(
+  () => import('@/features/saver/transactions/AccountPage'),
+  'AccountPage',
+);
+const RequestWithdrawalPage = lazyPage(
+  () => import('@/features/saver/withdraw-request/RequestWithdrawalPage'),
+  'RequestWithdrawalPage',
+);
+const MyWithdrawalsPage = lazyPage(
+  () => import('@/features/saver/withdraw-request/MyWithdrawalsPage'),
+  'MyWithdrawalsPage',
+);
 
 /** The screen for each item of the admin menu. */
 export const SCREENS: Record<string, React.ReactNode> = {
