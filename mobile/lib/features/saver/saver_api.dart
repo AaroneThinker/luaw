@@ -536,6 +536,15 @@ class PublicApi {
 
   final Dio _api;
 
+  /// The currencies a saver can open accounts in, by code.
+  Future<List<String>> currencies() async {
+    final res = await _api.get<List<dynamic>>('/currencies/public');
+    return [
+      for (final c in res.data ?? const [])
+        (c as Map<String, dynamic>)['code'] as String,
+    ];
+  }
+
   Future<SignUp> signUp(Map<String, dynamic> body) async {
     final res = await _api.post<Map<String, dynamic>>(
       '/savers/register',
@@ -597,6 +606,13 @@ final publicApiProvider = Provider<PublicApi>(
 
 /// The screens offer "Try again" themselves.
 Duration? _noRetry(int _, Object _) => null;
+
+/// Currencies to choose from when signing up. Sign-up still works without
+/// them: it opens the account in UGX.
+final signUpCurrenciesProvider = FutureProvider.autoDispose<List<String>>(
+  (ref) => ref.watch(publicApiProvider).currencies(),
+  retry: _noRetry,
+);
 
 final myAccountsProvider = FutureProvider.autoDispose<List<MyAccount>>(
   (ref) => ref.watch(saverApiProvider).accounts(),

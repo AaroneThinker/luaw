@@ -77,6 +77,8 @@ export interface Currency {
   symbol: string;
   decimalPlaces: number;
   isActive: boolean;
+  /** Only in the Super Admin's full list: savings accounts use it. */
+  hasAccounts?: boolean;
 }
 
 /** POST /savers, as the web app sends it. */

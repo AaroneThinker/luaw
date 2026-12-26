@@ -59,7 +59,8 @@ production.
 | GET | `/announcements` | Super Admin | announcements sent, newest first, with `recipients`; paged |
 | GET | `/currencies` | any role | active currencies |
 | POST | `/currencies` | Super Admin | add a currency |
-| PATCH | `/currencies/:code` | Super Admin | edit or deactivate a currency |
+| GET | `/currencies/public` | public | active currencies for signing up: `code`, `name`, `symbol`, `decimalPlaces` only |
+| PATCH | `/currencies/:code` | Super Admin | edit or deactivate a currency. `decimalPlaces` can't change once savings accounts use it (409); `?all=true` on the list says which do (`hasAccounts`) |
 | POST | `/savers/register` | public | saver signs up from the mobile app; stays `PENDING` until approved, and gets a code by SMS to confirm their phone (`phoneVerification: { sentTo, expiresAt }`). 5 a minute per IP |
 | POST | `/savers/register/:id/phone-verification` | public | another code for a pending sign-up (`:id` from the sign-up) |
 | POST | `/savers/register/:id/phone-verification/confirm` | public | `{ code }` confirms a pending sign-up's phone |
@@ -69,7 +70,7 @@ production.
 | GET | `/savers/me` | saver | their savings card: `{ fullName, customerNumber, qrCode }`. The app and saver portal show `qrCode` as a QR code for a collector to scan; it only finds the saver (404 if they have none) |
 | GET | `/savers/:id` | Super Admin, Admin | details, next of kin, accounts with balances |
 | POST | `/savers/:id/approve` | Super Admin, Admin | approve a pending sign-up; the saver gets an inbox notification |
-| POST | `/savers/:id/reject` | Super Admin, Admin | `{ reason }`; deactivates the sign-up (never deleted) |
+| POST | `/savers/:id/reject` | Super Admin, Admin | `{ reason }`; deactivates the sign-up (never deleted) and tells the person why by SMS |
 | POST | `/savers/:id/accounts` | Super Admin, Admin | `{ currencyCode }` opens another currency account (409 if it exists) |
 | POST | `/savers/:id/phone-verification` | Super Admin, Admin | texts a code to the saver's phone, e.g. while registering them in the field |
 | POST | `/savers/:id/phone-verification/confirm` | Super Admin, Admin | `{ code }` the saver read out; marks their phone confirmed |

@@ -12,8 +12,8 @@ import '../saver/saver_api.dart';
 import 'auth_layout.dart';
 import 'change_password_screen.dart' show passwordMax, passwordMin;
 
-/// Accounts opened at sign-up. The currency list needs a signed-in user,
-/// so the office adds any other currency later.
+/// The account opened at sign-up when the currency list can't be had, and
+/// the one ticked first when it can.
 const signUpCurrency = 'UGX';
 
 /// The API's username rule (backend `patterns.ts`).
@@ -51,6 +51,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
 
   /// Photos the server didn't take, said once the sign-up is in.
   String? _photoNote;
+
+  /// Currencies ticked; null until the saver changes them.
+  List<String>? _chosen;
   bool _busy = false;
   String? _error;
 
@@ -110,8 +113,35 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       'email': ?optional(_email),
       'nationalId': ?optional(_nationalId),
       'password': _password.text,
-      'currencies': [signUpCurrency],
+      'currencies': _currencies(_offered()),
     };
+  }
+
+  /// Active currencies from the server; empty while loading or offline.
+  List<String> _offered() => ref.read(signUpCurrenciesProvider).value ?? [];
+
+  /// What sign-up opens accounts in. The first is the preferred one.
+  List<String> _currencies(List<String> offered) {
+    final chosen = _chosen?.where(offered.contains).toList();
+    if (chosen != null && chosen.isNotEmpty) return chosen;
+    if (offered.isEmpty || offered.contains(signUpCurrency)) {
+      return [signUpCurrency];
+    }
+    return [offered.first];
+  }
+
+  void _toggle(List<String> offered, String code, bool on) {
+    final now = _currencies(offered);
+    // One account at least: the last one ticked stays ticked.
+    if (!on && now.length == 1) return;
+    setState(
+      () => _chosen = on
+          ? [...now, code]
+          : [
+              for (final c in now)
+                if (c != code) c,
+            ],
+    );
   }
 
   Future<void> _submit() async {
@@ -168,11 +198,15 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   @override
   Widget build(BuildContext context) {
     if (_signUp != null) return _afterSignUp(context);
+    final offered = ref.watch(signUpCurrenciesProvider).value ?? const [];
+    final chosen = _currencies(offered);
+    final choose = offered.length > 1;
     return AuthLayout(
       title: 'Sign up',
-      subtitle:
-          'The office checks your details and approves your account. Your '
-          'savings account opens in $signUpCurrency.',
+      subtitle: choose
+          ? 'The office checks your details and approves your account.'
+          : 'The office checks your details and approves your account. Your '
+                'savings account opens in ${chosen.first}.',
       children: [
         Form(
           key: _form,
@@ -262,6 +296,36 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                   path: _idPhotoPath,
                   onTake: _busy ? null : () => _take(idCard: true),
                 ),
+                if (choose) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Save in',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final code in offered)
+                        FilterChip(
+                          label: Text(code),
+                          selected: chosen.contains(code),
+                          onSelected: _busy
+                              ? null
+                              : (on) => _toggle(offered, code, on),
+                        ),
+                    ],
+                  ),
+                  if (chosen.length > 1) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'An account in each. Preferred: ${chosen.first}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                ],
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _password,

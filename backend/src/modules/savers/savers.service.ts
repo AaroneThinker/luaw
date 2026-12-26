@@ -344,10 +344,27 @@ export class SaversService {
     return this.detail(id);
   }
 
-  /** Rejects a self-registration. The account is deactivated, never deleted. */
+  /**
+   * Rejects a self-registration. The account is deactivated, never deleted,
+   * and the person is told why by SMS: they can't sign in to read an inbox.
+   */
   async reject(id: string, reason: string, actor: AuthUser) {
     await this.prisma.$transaction(async (tx) => {
       await this.moveFromPending(tx, id, 'DEACTIVATED');
+      const user = await tx.user.findUnique({
+        where: { id },
+        select: { phone: true },
+      });
+      if (user?.phone) {
+        await this.notifications.sendSms(
+          {
+            userId: id,
+            phone: user.phone,
+            body: `Your savings sign-up was not approved. Reason: ${reason}. Visit the office if you need help.`,
+          },
+          tx,
+        );
+      }
       await this.audit.record(
         {
           actorId: actor.id,

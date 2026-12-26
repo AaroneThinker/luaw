@@ -194,7 +194,7 @@ function ReviewCard({ saver }: { saver: Saver }) {
           <ReasonDialog
             trigger="Reject"
             title="Reject this sign-up?"
-            description="The sign-up is deactivated, not deleted. Your reason is kept in the audit log; the saver isn't sent it."
+            description="The sign-up is deactivated, not deleted. The person gets your reason by SMS, and it is kept in the audit log."
             confirmLabel="Reject sign-up"
             pendingLabel="Rejecting…"
             placeholder="For example: the ID photo doesn't match the name"

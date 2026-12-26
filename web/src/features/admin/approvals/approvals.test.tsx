@@ -168,7 +168,7 @@ describe('approvals', () => {
     await user.click(screen.getByRole('button', { name: 'Reject' }));
     const dialog = await screen.findByRole('dialog');
     expect(
-      within(dialog).getByText(/the saver isn't sent it/),
+      within(dialog).getByText(/gets your reason by SMS/),
     ).toBeInTheDocument();
     await user.click(
       within(dialog).getByRole('button', { name: 'Reject sign-up' }),

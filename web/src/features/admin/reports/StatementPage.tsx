@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, Printer } from 'lucide-react';
+import { ArrowLeft, Download } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -88,14 +88,7 @@ export function StatementPage({ mine = false }: { mine?: boolean }) {
               onChange={(e) => setMonth(e.target.value)}
             />
           </div>
-          <Button
-            variant="outline"
-            onClick={() => window.print()}
-            disabled={!statement.data}
-          >
-            <Printer aria-hidden />
-            Print
-          </Button>
+          {/* No "Print": printing is paused. The PDF is the copy to keep. */}
           <Button onClick={download} disabled={!statement.data || downloading}>
             <Download aria-hidden />
             {downloading ? 'Downloading…' : 'Download PDF'}

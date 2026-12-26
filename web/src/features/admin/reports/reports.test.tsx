@@ -517,6 +517,10 @@ describe('a saver statement', () => {
     expect(
       screen.getByRole('link', { name: 'Back to the saver' }),
     ).toHaveAttribute('href', '/admin/savers/s-1');
+    // Printing is paused: the PDF is the only copy offered.
+    expect(
+      screen.queryByRole('button', { name: /print/i }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Download PDF' }));
     await waitFor(() => expect(saved).toHaveBeenCalled());

@@ -159,6 +159,35 @@ describe('currencies and bank accounts', () => {
     expect(writes(fake)[0]!.body).toEqual({ symbol: 'US$' });
   });
 
+  it('keeps the decimals of a currency savers have accounts in', async () => {
+    const user = userEvent.setup();
+    const fake = setUp([{ ...UGX, hasAccounts: true }], []);
+    fake.on('PATCH /currencies/UGX', {
+      status: 200,
+      data: { ...UGX, name: 'Ugandan Shilling' },
+    });
+    renderApp('/admin/currencies', superAdmin);
+
+    await user.click(await screen.findByRole('button', { name: 'Edit UGX' }));
+    const dialog = await screen.findByRole('dialog');
+    const decimals = within(dialog).getByLabelText('Decimal places');
+    expect(decimals).toBeDisabled();
+    expect(decimals).toHaveAccessibleDescription(
+      'Fixed: savers have accounts in UGX, and their amounts use these decimals.',
+    );
+    const name = within(dialog).getByLabelText('Name');
+    await user.clear(name);
+    await user.type(name, 'Ugandan Shilling');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Save currency' }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(writes(fake)[0]!.body).toEqual({ name: 'Ugandan Shilling' });
+  });
+
   it('stops using a currency and shows why when refused', async () => {
     const user = userEvent.setup();
     const fake = setUp([UGX], []);

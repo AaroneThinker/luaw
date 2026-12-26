@@ -78,6 +78,9 @@ export function CurrencyDialog({ currency }: { currency?: Currency }) {
   });
   const decimals = Number(useWatch({ control, name: 'decimalPlaces' }));
   const fewerDecimals = !!currency && decimals < currency.decimalPlaces;
+  // Balances and receipts were written with these decimals: the API refuses
+  // to change them once savers have accounts in it.
+  const decimalsFixed = !!currency?.hasAccounts;
 
   const onSubmit = handleSubmit(async (v) => {
     const decimalPlaces = Number(v.decimalPlaces);
@@ -183,12 +186,17 @@ export function CurrencyDialog({ currency }: { currency?: Currency }) {
               <Field
                 id="currency-decimals"
                 label="Decimal places"
-                hint="How many decimals amounts can have: 0 for shillings, 2 for dollars."
+                hint={
+                  decimalsFixed
+                    ? `Fixed: savers have accounts in ${currency.code}, and their amounts use these decimals.`
+                    : 'How many decimals amounts can have: 0 for shillings, 2 for dollars.'
+                }
               >
                 {({ id, describedBy }) => (
                   <NativeSelect
                     id={id}
                     aria-describedby={describedBy}
+                    disabled={decimalsFixed}
                     className="w-24"
                     {...register('decimalPlaces')}
                   >

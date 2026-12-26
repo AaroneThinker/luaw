@@ -35,6 +35,7 @@ describe('SaversService', () => {
       create: vi.fn(),
       findFirst: vi.fn(),
       findMany: vi.fn(),
+      findUnique: vi.fn(),
       updateMany: vi.fn(),
     },
     saverProfile: {
@@ -44,7 +45,7 @@ describe('SaversService', () => {
     },
     account: { create: vi.fn(), findFirst: vi.fn() },
     notification: { create: vi.fn() },
-    notificationDelivery: { createMany: vi.fn() },
+    notificationDelivery: { create: vi.fn(), createMany: vi.fn() },
   } as any;
   const accounts = { forOwner: vi.fn() } as any;
   const audit = { record: vi.fn() } as any;
@@ -344,6 +345,33 @@ describe('SaversService', () => {
         }),
         prisma,
       );
+    });
+
+    it('tells the person why by SMS, with no inbox item they cannot open', async () => {
+      prisma.user.updateMany.mockResolvedValue({ count: 1 });
+      prisma.user.findUnique.mockResolvedValue({ phone: '+256700123456' });
+      prisma.user.findFirst.mockResolvedValue(savedSaver('DEACTIVATED'));
+
+      await service.reject('saver-1', 'Fake ID', admin);
+
+      expect(prisma.notificationDelivery.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: 'saver-1',
+          channel: 'SMS',
+          destination: '+256700123456',
+          body: 'Your savings sign-up was not approved. Reason: Fake ID. Visit the office if you need help.',
+        }),
+      });
+      expect(prisma.notification.create).not.toHaveBeenCalled();
+    });
+
+    it('sends no SMS when the review fails', async () => {
+      prisma.user.updateMany.mockResolvedValue({ count: 0 });
+      prisma.user.findFirst.mockResolvedValue({ status: 'ACTIVE' });
+      await expect(service.reject('saver-1', 'Fake ID', admin)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.notificationDelivery.create).not.toHaveBeenCalled();
     });
 
     it('is a 404 for someone who is not a saver', async () => {

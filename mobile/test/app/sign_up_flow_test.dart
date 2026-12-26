@@ -217,6 +217,44 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a saver chooses the currencies to save in', (tester) async {
+    await launch(tester);
+    server
+      ..on(
+        'GET /currencies/public',
+        const Reply(200, [
+          {'code': 'UGX', 'name': 'Uganda Shilling', 'decimalPlaces': 0},
+          {'code': 'USD', 'name': 'US Dollar', 'decimalPlaces': 2},
+        ]),
+      )
+      ..on('POST /savers/register', const Reply(409, {'message': 'Taken'}));
+
+    await tapText(tester, 'New saver? Sign up');
+    expect(find.text('Save in'), findsOneWidget);
+    final ugx = find.widgetWithText(FilterChip, 'UGX');
+    expect(tester.widget<FilterChip>(ugx).selected, isTrue);
+
+    // The last currency ticked stays ticked.
+    await tapText(tester, 'UGX');
+    expect(tester.widget<FilterChip>(ugx).selected, isTrue);
+    await tapText(tester, 'USD');
+    expect(find.text('An account in each. Preferred: UGX'), findsOneWidget);
+
+    await type(tester, 'Full name', 'Grace Nakato');
+    await type(tester, 'Phone number', '0700123456');
+    await type(tester, 'Username', 'grace');
+    await type(tester, 'Password', 'grace-pass1');
+    await type(tester, 'Password again', 'grace-pass1');
+    await tapFilled(tester, 'Sign up');
+
+    expect(server.callsTo('POST /savers/register').single.body!['currencies'], [
+      'UGX',
+      'USD',
+    ]);
+
+    await finish(tester);
+  });
+
   testWidgets('a username or phone already taken is shown on the form', (
     tester,
   ) async {

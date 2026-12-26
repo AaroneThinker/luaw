@@ -18,10 +18,34 @@ export class CurrenciesService {
     private readonly audit: AuditLogsService,
   ) {}
 
-  list(includeInactive: boolean) {
-    return this.prisma.currency.findMany({
-      where: includeInactive ? undefined : { isActive: true },
+  /**
+   * The currencies, active ones only unless `includeInactive`. With it (the
+   * Super Admin's settings) each also says whether savings accounts use it,
+   * since its decimal places are then fixed.
+   */
+  async list(includeInactive: boolean) {
+    if (!includeInactive) {
+      return this.prisma.currency.findMany({
+        where: { isActive: true },
+        orderBy: { code: 'asc' },
+      });
+    }
+    const rows = await this.prisma.currency.findMany({
       orderBy: { code: 'asc' },
+      include: { _count: { select: { accounts: true } } },
+    });
+    return rows.map(({ _count, ...currency }) => ({
+      ...currency,
+      hasAccounts: _count.accounts > 0,
+    }));
+  }
+
+  /** For signing up, before anyone is signed in: active ones, no settings. */
+  listPublic() {
+    return this.prisma.currency.findMany({
+      where: { isActive: true },
+      orderBy: { code: 'asc' },
+      select: { code: true, name: true, symbol: true, decimalPlaces: true },
     });
   }
 
@@ -56,6 +80,17 @@ export class CurrenciesService {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.currency.findUnique({ where: { code } });
       if (!before) throw new NotFoundException(`Currency ${code} not found`);
+      // Every balance, limit and receipt in it was checked and written with
+      // these decimals: they can't change under existing accounts.
+      if (
+        dto.decimalPlaces !== undefined &&
+        dto.decimalPlaces !== before.decimalPlaces &&
+        (await tx.account.count({ where: { currencyCode: code } })) > 0
+      ) {
+        throw new ConflictException(
+          `${code} has savings accounts, so its decimal places stay at ${before.decimalPlaces}`,
+        );
+      }
       const after = await tx.currency.update({ where: { code }, data: dto });
       await this.audit.record(
         {
