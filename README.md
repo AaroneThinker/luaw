@@ -6,10 +6,11 @@ balances and get notified on their phones.
 
 | Folder | What | Status |
 | --- | --- | --- |
-| [backend/](backend/) | NestJS API, Prisma, MySQL 8 | Started: auth, currencies, balances, full database schema |
-| [web/](web/) | React + Vite + Tailwind web app: admin portal for Super Admins and Admins, self-service portal for savers | Folder layout only |
-| [mobile/](mobile/) | Flutter app for savers and field agents (phones and smart POS terminals) | Folder layout only |
-| [docs/](docs/) | Architecture, data model, API | Started |
+| [backend/](backend/) | NestJS API, Prisma, MySQL 8 | Built |
+| [web/](web/) | React + Vite + Tailwind web app: admin portal for Super Admins and Admins, self-service portal for savers | Built |
+| [mobile/](mobile/) | Flutter app for savers and field agents (phones and smart POS terminals) | Built; release signing still to do |
+| [docs/](docs/) | Architecture, data model, API | Kept up to date |
+| [deploy/](deploy/) | Putting it on an Ubuntu server: Nginx, PM2, MySQL, HTTPS, nightly backups | Ready; no server yet |
 
 ## Run the backend locally
 
@@ -28,3 +29,8 @@ npm run start:dev                   # http://localhost:3000/api/v1
 Swagger docs: http://localhost:3000/api/docs
 
 See [docs/architecture.md](docs/architecture.md) for how the parts fit together.
+
+## Put it on a server
+
+Follow [deploy/README.md](deploy/README.md): one Ubuntu server, step by step,
+from an empty machine to HTTPS and nightly backups.
