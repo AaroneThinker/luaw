@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FakeApi } from '@/test/fake-api';
 import { admin, renderApp, superAdmin } from '@/test/render-app';
-import type { Collection, CollectionLimit } from './api';
+import { sentLater, type Collection, type CollectionLimit } from './api';
 
 function collection(over: Partial<Collection> = {}): Collection {
   return {
@@ -149,9 +149,7 @@ describe('a collection receipt', () => {
     fake = new FakeApi().install();
   });
 
-  it('shows the receipt and prints it', async () => {
-    const user = userEvent.setup();
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+  it('shows the receipt, with no print button while printing is paused', async () => {
     fake.on('GET /collections/c-1', { status: 200, data: collection() });
     renderApp('/admin/collections/c-1', admin);
 
@@ -166,9 +164,9 @@ describe('a collection receipt', () => {
       screen.getByRole('link', { name: /0\.3476, 32\.5825/ }),
     ).toHaveAttribute('href', expect.stringContaining('mlat=0.3476'));
 
-    await user.click(screen.getByRole('button', { name: 'Print receipt' }));
-    expect(print).toHaveBeenCalled();
-    print.mockRestore();
+    expect(
+      screen.queryByRole('button', { name: /print/i }),
+    ).not.toBeInTheDocument();
   });
 
   it('tells an Admin a held collection waits for the Super Admin', async () => {
@@ -353,5 +351,14 @@ describe('collection limits', () => {
       perTxnMax: '2000000',
       perDayMax: '15000000',
     });
+  });
+});
+
+describe('sent later from offline', () => {
+  it('only when the collection reached the server minutes after', () => {
+    const at = '2026-12-22T09:15:00Z';
+    expect(sentLater(at, null)).toBe(false);
+    expect(sentLater(at, '2026-12-22T09:15:04Z')).toBe(false);
+    expect(sentLater(at, '2026-12-22T11:40:00Z')).toBe(true);
   });
 });

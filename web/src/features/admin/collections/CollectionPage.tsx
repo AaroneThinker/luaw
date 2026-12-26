@@ -1,4 +1,4 @@
-import { ArrowLeft, MapPin, Printer } from 'lucide-react';
+import { ArrowLeft, MapPin } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ReasonDialog } from '@/components/reason-dialog';
@@ -20,6 +20,7 @@ import {
   useApproveCollection,
   useCollection,
   useRejectCollection,
+  sentLater,
   type Collection,
 } from './api';
 import { ReverseDialog } from '@/features/admin/reversals/ReverseDialog';
@@ -68,7 +69,7 @@ function Receipt({ c }: { c: Collection }) {
           <div className="space-y-1.5">
             <CardDescription>Collection receipt</CardDescription>
             <CardTitle className="text-xl">
-              {c.receiptNumber ?? 'No receipt number'}
+              <h1>{c.receiptNumber ?? 'No receipt number'}</h1>
             </CardTitle>
           </div>
           <CollectionStatusBadge status={c.status} reversed={reversed} />
@@ -101,8 +102,10 @@ function Receipt({ c }: { c: Collection }) {
             </Item>
             <Item label="Collected">{dateTime(c.collectedAt)}</Item>
             <Item label="Collected by">{c.agent.fullName}</Item>
-            {c.syncedAt && (
-              <Item label="Sent from offline">{dateTime(c.syncedAt)}</Item>
+            {sentLater(c.collectedAt, c.syncedAt) && (
+              <Item label="Sent later, from offline">
+                {dateTime(c.syncedAt!)}
+              </Item>
             )}
             {c.latitude && c.longitude && (
               <Item label="Place">
@@ -145,11 +148,9 @@ function Receipt({ c }: { c: Collection }) {
         </CardContent>
       </Card>
 
+      {/* No "Print receipt": printing is paused, receipts go to the saver
+          by SMS, push and in-app message. */}
       <div className="flex flex-wrap gap-2 print:hidden">
-        <Button variant="outline" onClick={() => window.print()}>
-          <Printer aria-hidden />
-          Print receipt
-        </Button>
         {c.status === 'APPROVED' &&
           !c.reversal &&
           c.receiptNumber &&
@@ -197,14 +198,14 @@ function ReviewCard({ c }: { c: Collection }) {
               })
             }
           >
-            {approve.isPending ? 'Approving…' : 'Approve collection'}
+            {approve.isPending ? 'Approvingâ€¦' : 'Approve collection'}
           </Button>
           <ReasonDialog
             trigger="Reject"
             title="Reject this collection?"
             description={`${c.currency} ${c.amountFormatted} from ${c.saver.fullName}, collected by ${c.agent.fullName}. It never counts, and the saver gets your reason by SMS.`}
             confirmLabel="Reject collection"
-            pendingLabel="Rejecting…"
+            pendingLabel="Rejectingâ€¦"
             placeholder="For example: the amount was entered wrongly"
             tooShort="Say why, so the saver knows (at least 3 characters)."
             onConfirm={async (reason) => {

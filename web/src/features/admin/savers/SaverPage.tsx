@@ -641,7 +641,9 @@ function DetailsCard({ saver }: { saver: Saver }) {
             )}
           </Item>
           <Item label="Savings card">
-            {saver.nfcCardUid ? 'NFC card linked' : 'No NFC card'}
+            {saver.nfcCardUid
+              ? 'NFC card linked'
+              : 'QR code in their app and saver portal'}
           </Item>
           <Item label="Registered">
             {dateTime(saver.registeredAt ?? saver.createdAt)}

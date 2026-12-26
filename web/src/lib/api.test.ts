@@ -41,6 +41,22 @@ describe('api client', () => {
     expect(session.refreshToken).toBe('refresh-2');
   });
 
+  it('after a reload, renews first instead of a call sure to be refused', async () => {
+    // Only the refresh token survives a reload (sessionStorage).
+    sessionStorage.setItem('luaw.refreshToken', 'refresh-1');
+    fake
+      .on('POST /auth/refresh', { status: 200, data: pair(2) })
+      .on('GET /auth/me', { status: 200, data: { id: 'u1' } });
+
+    await api.get('/auth/me');
+
+    expect(fake.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'POST /auth/refresh',
+      'GET /auth/me',
+    ]);
+    expect(fake.calls[1]!.auth).toBe('Bearer access-2');
+  });
+
   it('shares one renewal between calls that fail together', async () => {
     session.save(pair(1));
     let firstRound = 2;

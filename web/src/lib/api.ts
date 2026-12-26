@@ -56,12 +56,17 @@ export const authApi: AxiosInstance = axios.create({
   timeout: 20_000,
 });
 
-api.interceptors.request.use((config) => {
+let refreshing: Promise<string | null> | null = null;
+
+api.interceptors.request.use(async (config) => {
+  // After a reload or in a new tab only the refresh token is left: get an
+  // access token first, instead of a call that is sure to come back 401.
+  if (!accessToken && sessionStorage.getItem(REFRESH_KEY)) {
+    await refreshAccessToken();
+  }
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
   return config;
 });
-
-let refreshing: Promise<string | null> | null = null;
 
 /**
  * Swaps the refresh token for a new pair. Calls made at the same time share

@@ -165,3 +165,13 @@ export function useAdmins(enabled: boolean) {
     staleTime: 5 * 60_000,
   });
 }
+
+/**
+ * The API stamps every collection with when it arrived. Arriving more than
+ * two minutes after it was recorded means the phone had no signal and sent
+ * it later; online ones arrive within seconds.
+ */
+export function sentLater(collectedAt: string, syncedAt: string | null) {
+  if (!syncedAt) return false;
+  return Date.parse(syncedAt) - Date.parse(collectedAt) > 2 * 60_000;
+}

@@ -86,14 +86,15 @@ export function SaverLayout() {
               end={end}
               className={({ isActive }) =>
                 cn(
-                  'flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors',
+                  // Icons from sm up: on a phone the four labels fit across.
+                  'flex items-center gap-2 border-b-2 px-2.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors sm:px-3',
                   isActive
                     ? 'border-primary text-foreground'
                     : 'border-transparent text-muted-foreground hover:text-foreground',
                 )
               }
             >
-              <Icon className="size-4" aria-hidden />
+              <Icon className="hidden size-4 sm:block" aria-hidden />
               {label}
               {to === '/my/messages' && unread > 0 && ' '}
               {to === '/my/messages' && unread > 0 && (

@@ -68,6 +68,20 @@ export class EnvironmentVariables {
   @IsString()
   CORS_ORIGINS?: string;
 
+  /**
+   * How many reverse proxies (Nginx, a load balancer) sit in front of the
+   * API. Each adds the caller's address to X-Forwarded-For; with this set,
+   * the API reads the real address from there. Rate limits (sign-in, token
+   * refresh) and the audit log go by that address, so behind Nginx without
+   * it everyone looks like one caller and shares the limits. 0: the API is
+   * reached directly, and X-Forwarded-For is ignored (it could be faked).
+   */
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  TRUST_PROXY_HOPS = 0;
+
   /** Where the business day starts and ends (daily limits, end-of-day summaries). */
   @IsTimeZone()
   BUSINESS_TIMEZONE = 'Africa/Kampala';
