@@ -158,8 +158,9 @@ sign-in screen, with nobody signed in:
   Admin choose their first password. Admins can use it too.
 - **New saver? Sign up** (not shown on a linked staff device): full name,
   phone, username and password, and optionally email, national ID and two
-  photos, sent to `POST /savers/register`. The account opens in UGX: the
-  currency list needs someone signed in, so the office adds others later.
+  photos, sent to `POST /savers/register`. When the office offers more than
+  one currency (`GET /currencies/public`), "Save in" lets the saver tick
+  them, UGX first; otherwise, or offline, the account opens in UGX.
   The saver then types the code texted to them to confirm their phone (or
   skips it), and can sign in once the office approves the sign-up. Photos
   the server doesn't take are reported, and the saver is told to bring the
@@ -256,6 +257,52 @@ marked read. One or all can be marked read.
 
 **Not now:** NFC cards (savers show the QR code in their app instead) and
 receipt printing are both deferred.
+
+## Release builds
+
+The app goes to phones through Google Play, using Play App Signing:
+
+- **Upload key:** release builds are signed with LUAW's upload key.
+- **Play's own key:** Google checks the upload key, then signs the app for phones with its own app signing key.
+
+If the upload key is ever lost or leaked, Play support can reset it. The app and the phones that have it stay as they are.
+
+**The upload key** is kept outside this repository:
+
+| File | What it is |
+| --- | --- |
+| `C:\Users\Home\.luaw-signing\luaw-upload.jks` | the key: RSA 4096, alias `upload`, valid until 2056 |
+| `C:\Users\Home\.luaw-signing\key.properties` | its password, and where the key file is |
+| `android/key.properties` | a copy of the above that the build reads; git ignores it |
+
+Its certificate's SHA-256 fingerprint is
+`58:BC:26:F6:78:EA:67:E2:AB:DD:1C:5E:EC:66:75:50:59:05:DD:2D:77:67:D2:D3:24:1C:24:A3:D1:D8:CA:BC`.
+Play shows this fingerprint as the upload key, so you can check which key is which.
+
+**Back up the key now.** Copy both files in `.luaw-signing` to a password manager, or to two separate safe places, not only on this computer. Anyone with both files can upload versions of LUAW, so never put them in the repository, a chat or an email.
+
+**Building on another computer:** copy the two files there. Then edit `key.properties` so that `storeFile` is the key's path on that computer, using forward slashes, and put it at `android/key.properties`.
+
+### Building for Play
+
+```sh
+flutter build appbundle --release \
+  --dart-define=API_BASE_URL=https://<domain>/api/v1 \
+  --dart-define=FIREBASE_API_KEY=... (the Firebase settings above)
+```
+
+Upload `build/app/outputs/bundle/release/app-release.aab` in the Play Console. Before each upload, raise `version` in `pubspec.yaml`:
+
+- **The number after `+`:** it must be higher for every upload, for example `1.0.1+2`.
+- **The part before `+`:** this is the version people see.
+
+The first time, Play Console asks you to set up the app:
+
+1. **Create the app:** package `com.luaw.luaw`.
+2. **App signing:** accept Play App Signing, so Google makes the app signing key.
+3. **First upload:** upload the bundle to a testing track first. Internal testing reaches up to 100 named testers within minutes.
+
+Without `android/key.properties`, a release build stops with "No upload key". Debug and profile builds don't need the key.
 
 ## Layout
 

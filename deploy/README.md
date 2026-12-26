@@ -286,7 +286,7 @@ Try a restore on a spare server or database now and then. A backup that has neve
 Build the app against the server's address. Then add the Firebase settings, as described in `mobile/README.md` under "Push notifications".
 
 ```bash
-flutter build apk --release --dart-define=API_BASE_URL=https://<domain>/api/v1
+flutter build appbundle --release --dart-define=API_BASE_URL=https://<domain>/api/v1
 ```
 
-Release builds are still signed with the debug key. Before handing phones out, make a release signing key, keep it safe, and set it in `mobile/android/app/build.gradle.kts`. Updates must be signed with the same key.
+The bundle is signed with LUAW's upload key and goes to phones through Google Play. Where the key is kept, how to back it up, and the first Play Console set-up are in `mobile/README.md`, under "Release builds".

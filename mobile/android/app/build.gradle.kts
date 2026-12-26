@@ -1,8 +1,19 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// The upload key that signs release builds, described in
+// android/key.properties (never committed; see mobile/README.md, "Release
+// builds"). Google Play then signs the app for phones with its own key.
+val keyProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val hasUploadKey = !keyProperties.isEmpty
 
 android {
     namespace = "com.luaw.luaw"
@@ -15,7 +26,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Permanent: Play and installed phones know the app by this ID.
         applicationId = "com.luaw.luaw"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,12 +40,37 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasUploadKey) {
+            create("upload") {
+                storeFile = file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("upload")
         }
+    }
+}
+
+// A release build signed with the debug key can't go to Play, and phones
+// that installed one couldn't take a properly signed update: stop instead.
+gradle.taskGraph.whenReady {
+    val release = allTasks.any {
+        it.project == project &&
+            Regex("^(assemble|bundle|package|install)Release$").matches(it.name)
+    }
+    if (release && !hasUploadKey) {
+        throw GradleException(
+            "No upload key: android/key.properties is missing. Release builds " +
+                "must be signed with LUAW's upload key; see mobile/README.md, " +
+                "\"Release builds\". For testing, build in debug or profile mode.",
+        )
     }
 }
 
